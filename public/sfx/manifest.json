@@ -1,0 +1,248 @@
+{
+  "generator": "Lumina SFX 1.5.0",
+  "source": "https://github.com/LuminaBench/lumina-sfx",
+  "sounds": {
+    "bubbles-rising-beside-a-submerged-wall-gentle-laps-loop": {
+      "loopable": true,
+      "level": "balanced",
+      "masterSha256": "cb7ad1880db8a3c16f2ea2254b9fd2a8b3f1d924b940d4b43b571eb11f3d5095",
+      "files": [
+        {
+          "path": "bubbles.wav",
+          "sha256": "85891e3c7006a299212e0cfa16cde49799ee2f28d362dd83e93437ef7c41a618",
+          "seed": 104729
+        }
+      ],
+      "credits": [
+        {
+          "title": "140816_Brela_HarborSub2.wav",
+          "author": "blaukreuz",
+          "url": "https://freesound.org/people/blaukreuz/sounds/249755/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "Aquatic sound of some bubble in a swimming pool (underwater recording)",
+          "author": "felix.blume",
+          "url": "https://freesound.org/people/felix.blume/sounds/208816/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "Water Splash",
+          "author": "felix.blume",
+          "url": "https://freesound.org/people/felix.blume/sounds/434978/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        }
+      ]
+    },
+    "canvas-kayak-in-a-cove-arrival-splash": {
+      "loopable": false,
+      "level": "balanced",
+      "masterSha256": "c2cc5505e4da5213d346d7305e36b8dc8fac2c2572d56bc1c601345bd23a9159",
+      "files": [
+        {
+          "path": "splash-a.wav",
+          "sha256": "6b4813f08ffca5ea701e02e0045572838499d4dbe2d2fdffceb801ac7bacb5d6",
+          "seed": 104729
+        },
+        {
+          "path": "splash-b.wav",
+          "sha256": "c494725620a44912422668976bb34b73d2369a8a1f5cb97a18da1823d08600ed",
+          "seed": 112920
+        },
+        {
+          "path": "splash-c.wav",
+          "sha256": "b5c9edc37055936c4bfa89678a961b6c13656afebd803ca8bf863a50aaab6950",
+          "seed": 121111
+        }
+      ],
+      "credits": [
+        {
+          "title": "Water Splash",
+          "author": "felix.blume",
+          "url": "https://freesound.org/people/felix.blume/sounds/434978/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "water splash",
+          "author": "audiosmedia",
+          "url": "https://freesound.org/people/audiosmedia/sounds/243519/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        }
+      ]
+    },
+    "shaded-rocky-creek-by-day-loop": {
+      "loopable": true,
+      "level": "balanced",
+      "masterSha256": "640d9e8f1828d07d71cde63cf1a119f9672cbfaf0fd0142435de17a19debb303",
+      "files": [
+        {
+          "path": "river-left.wav",
+          "sha256": "c1fa9180aba25473282383e1b93e651c9f237a1a3c54ce820997a573937be584",
+          "seed": 104729
+        },
+        {
+          "path": "river-right.wav",
+          "sha256": "c039f3f10c8ae944381bc6a2c8b63d1e6d070a165fd15c91bce215ab2a74009f",
+          "seed": 121111
+        }
+      ],
+      "credits": [
+        {
+          "title": "Small brook, stream, water sound",
+          "author": "SamsterBirdies",
+          "url": "https://freesound.org/people/SamsterBirdies/sounds/584269/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "Sailboat Bow",
+          "author": "myLoop",
+          "url": "https://freesound.org/people/myLoop/sounds/852108/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        }
+      ]
+    },
+    "grizzly-grumbles-under-brush": {
+      "loopable": false,
+      "level": "balanced",
+      "masterSha256": "7300ff04223df95ddbcdcef87555c228acd471fbde834df7bbb03b3a4b7be765",
+      "files": [
+        {
+          "path": "bear.wav",
+          "sha256": "be4af637b003975f6b059a918e57e7e1bf7ab35aa99eab199fd1614c1331e926",
+          "seed": 112920
+        }
+      ],
+      "credits": [
+        {
+          "title": "Grizzly Bear growl eating",
+          "author": "National Park Service (recording), Nivatius (edit)",
+          "url": "https://freesound.org/people/Nivatius/sounds/519599/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "Rustling Leaves.wav",
+          "author": "FunWithSound",
+          "url": "https://freesound.org/people/FunWithSound/sounds/406099/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "Wooden Object Snapping",
+          "author": "CheatinSloth",
+          "url": "https://freesound.org/people/CheatinSloth/sounds/738787/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        }
+      ]
+    },
+    "raven-caw": {
+      "loopable": false,
+      "level": "balanced",
+      "masterSha256": "9e5a0dca8040807bde5211ccbc23e827bad5c6d538f0757e56b340cc732c6adb",
+      "files": [
+        {
+          "path": "crow-a.wav",
+          "sha256": "e53f185af5eb46f6f781b1b1a56451fb49a0bd84291823b352f69ae32bd3ef0b",
+          "seed": 104729
+        },
+        {
+          "path": "crow-b.wav",
+          "sha256": "d18c3909d4c37851a4e275ac514c34c4c8e5b2f8ec1ebfffb3abe07020c25def",
+          "seed": 112920
+        },
+        {
+          "path": "crow-c.wav",
+          "sha256": "55dc821e208e56f69ae86326786d15373a8c0e4f237b61d91f1d1f241025c067",
+          "seed": 121111
+        }
+      ],
+      "credits": [
+        {
+          "title": "Ravens calling in rural Estonia (Kurgja)",
+          "author": "inspire153",
+          "url": "https://freesound.org/people/inspire153/sounds/849152/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        }
+      ]
+    },
+    "rockpool-spill-over-a-low-lip-constant-movement-loop": {
+      "loopable": true,
+      "level": "balanced",
+      "masterSha256": "a5f91693e9f9f6e2c27c5b8f759a50e2f225704ca83ee161f16921bcd3e966db",
+      "files": [
+        {
+          "path": "cascade.wav",
+          "sha256": "faf6cfb7e27a10b6da8c95969d71e7d1ce9ac1af2898d0a8ff056a1c32471102",
+          "seed": 112920
+        }
+      ],
+      "credits": [
+        {
+          "title": "Small brook, stream, water sound",
+          "author": "SamsterBirdies",
+          "url": "https://freesound.org/people/SamsterBirdies/sounds/584269/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "water splash",
+          "author": "audiosmedia",
+          "url": "https://freesound.org/people/audiosmedia/sounds/243519/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "Waves Lapping a Pebbled Beach",
+          "author": "apintofmild",
+          "url": "https://freesound.org/people/apintofmild/sounds/819474/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        }
+      ]
+    },
+    "water-at-a-stony-ford-constant-movement-loop": {
+      "loopable": true,
+      "level": "balanced",
+      "masterSha256": "8b1eedd5c281d7fb11053103914c7f58e147c0fb55b6546b94928400beb24585",
+      "files": [
+        {
+          "path": "wake.wav",
+          "sha256": "27049469cf693e9044e81b428294993dbd73fa065e5395c63baf984d3312e1c5",
+          "seed": 104729
+        }
+      ],
+      "credits": [
+        {
+          "title": "Small brook, stream, water sound",
+          "author": "SamsterBirdies",
+          "url": "https://freesound.org/people/SamsterBirdies/sounds/584269/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "Waves Lapping a Pebbled Beach",
+          "author": "apintofmild",
+          "url": "https://freesound.org/people/apintofmild/sounds/819474/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        },
+        {
+          "title": "water splash",
+          "author": "audiosmedia",
+          "url": "https://freesound.org/people/audiosmedia/sounds/243519/",
+          "license": "CC0-1.0",
+          "verifiedOn": "2026-11-21"
+        }
+      ]
+    }
+  }
+}

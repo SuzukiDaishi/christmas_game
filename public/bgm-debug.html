@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b131c">
+<title>石狩川レース ─ BGM デバッグ</title>
+<link rel="stylesheet" href="./bgm-debug/style.css">
+<script defer src="./bgm-debug/score.js"></script>
+<script defer src="./bgm-debug/engine.js"></script>
+<script defer src="./bgm-debug/display.js"></script>
+<script defer src="./bgm-debug/ui.js"></script>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="loop" viewBox="0 0 24 24"><path d="m14 2 4 4-4 4M18 6H7a4 4 0 0 0-4 4v2m7 10-4-4 4-4m-4 4h11a4 4 0 0 0 4-4v-2"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 0q3 3 0 6m3-9q6 6 0 12"/></symbol>
+  <symbol id="wave" viewBox="0 0 24 24"><path d="M2 12h3l3-8 5 16 3-12 2 4h4"/></symbol>
+  <symbol id="files" viewBox="0 0 24 24"><path d="M2 19V5h8l2 3h10v11zm4-7h4m-4 3h8"/></symbol>
+  <symbol id="water" viewBox="0 0 24 24"><path d="M2 9q2 3 5 0t5 0 5 0 5 0M2 15q2 3 5 0t5 0 5 0 5 0"/></symbol>
+  <symbol id="jump" viewBox="0 0 24 24"><path d="M3 19C4 3 14 1 20 14m-6-2 7 4 1-7"/></symbol>
+</svg>
+<header><div class="wrap row">
+  <div class="brand row">
+    <svg viewBox="0 0 40 36" class="logo" aria-hidden="true"><path d="M2 17v3m6-10v16m6-22v26m6-20v14m6-17v14m6-10v6m6-10v7" stroke-width="3"/><path d="M3 33Q16 36 28 26L38 19" stroke-width="2"/></svg>
+    <div><small>ISHIKARI RIVER</small><h1>BGM デバッグ</h1></div>
+  </div>
+  <div class="row tools">
+    <label class="row volume"><svg><use href="#sound"/></svg><input id="volume" aria-label="音量" type="range" min="0" max="100" value="42"><output id="level">42%</output></label>
+    <button id="assets"><svg><use href="#files"/></svg>音源を差し替え</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <section class="monitor panel" aria-label="再生モニター">
+    <canvas id="scenery" aria-hidden="true"></canvas>
+    <div class="overview row">
+      <div>
+        <div class="row start meta"><span id="state">待機中</span><span id="source">仮音源</span></div>
+        <h2><span id="track">旭橋</span> <span id="genre">Fusion × DnB</span></h2>
+      </div>
+      <dl>
+        <div><dt>BPM</dt><dd id="bpm">160</dd></div>
+        <div><dt>小節 . 拍</dt><dd id="bar">01.1</dd></div>
+        <div><dt><svg><use href="#loop"/></svg>周回</dt><dd id="round">01</dd></div>
+      </dl>
+    </div>
+    <div class="timeline">
+      <canvas id="peaks"></canvas>
+      <input type="range" aria-label="再生位置" min="0" max="10000" value="0" id="seek">
+    </div>
+    <div class="row transport">
+      <div class="row start">
+        <button id="toggle" class="primary" aria-label="再生" title="再生 / 一時停止（Space）"><svg><use href="#play"/></svg></button>
+        <button id="stop" aria-label="停止" title="停止（Esc）"><svg><rect x="5" y="5" rx="2" width="14" height="14" fill="currentColor"/></svg></button>
+        <span class="times"><b id="time">00:00.00</b> / <span id="length">00:12.00</span></span>
+      </div>
+      <span id="reservation" role="status"></span>
+      <button id="edge" title="ループ末尾の1秒前から再生"><svg><use href="#loop"/></svg>末尾 1 秒前</button>
+    </div>
+  </section>
+  <section class="route">
+    <div class="row"><h3>セクション</h3><span>再生中に選択すると横遷移</span></div>
+    <div id="sections"></div>
+  </section>
+  <div class="workspace">
+    <section class="panel controls">
+      <div class="row">
+        <h3><svg><use href="#wave"/></svg>遷移テスト</h3>
+        <label class="switch"><input id="bridge" type="checkbox" checked><span></span>専用のつなぎ</label>
+      </div>
+      <div class="row caption"><label for="grid">切り替えの単位</label><output id="interval"></output></div>
+      <div id="grid" role="group" aria-label="切り替えの単位">
+        <button data-grid="0">即時</button><button data-grid=".25" aria-pressed="true">16分</button><button data-grid=".5">8分</button><button data-grid="1">4分</button><button data-grid="4">小節</button>
+      </div>
+      <button id="next" class="primary wide">次へ</button>
+      <div class="divider"></div>
+      <div class="row caption"><label for="air">成功確定から着水まで</label><output id="airTime">320 ms</output></div>
+      <input id="air" type="range" min="80" max="2420" step="10" value="320">
+      <div class="events">
+        <button id="success"><svg><use href="#jump"/></svg>ジャンプ成功</button>
+        <button id="miss">失敗</button>
+      </div>
+      <p id="hint"></p>
+    </section>
+    <section class="panel check">
+      <h3>ゲーム内の演出</h3>
+      <div class="effects">
+        <button id="dive" aria-pressed="false"><svg><use href="#water"/></svg>潜水</button>
+        <button id="death">死亡</button><button id="retry">再スタート</button>
+        <button id="spawn">産卵を再現 <span>6.4 s</span></button><button id="finish">産卵完了</button>
+      </div>
+      <div class="divider"></div>
+      <div class="row"><h3>イベントログ</h3><button class="plain" id="clear">クリア</button></div>
+      <div id="log" role="log" aria-label="新しい操作が上"></div>
+    </section>
+  </div>
+  <footer class="row"><span><kbd>Space</kbd> 再生 / 一時停止　 <kbd>1–6</kbd> 区間選択　 <kbd>Esc</kbd> 停止</span><span>Web Audio ・ ローカル再生</span></footer>
+</main>
+<dialog id="library">
+  <div class="row"><h3>音源を差し替え</h3><button id="close" aria-label="閉じる">✕</button></div>
+  <p>頭と末尾を揃えた WAV を選択してください。読み込み時は再生を停止します。ファイルは端末内で扱い、ページを閉じると仮音源に戻ります。</p>
+  <div id="rows"></div>
+  <p id="fileStatus" role="status">本編はファイル全体をループします。つなぎは予約した時刻に合わせて短くフェードします。</p>
+</dialog>
+<noscript>JavaScriptを有効にしてください。</noscript>
+</body>
+</html>

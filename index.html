@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#172721">
+  <link rel="icon" type="image/svg+xml" href="/salmon.svg">
+  <title>石狩川 | 遡上レース</title>
+</head>
+<body>
+  <main id="game" data-mode="loading">
+    <canvas id="river" aria-label="石狩川をさかのぼる5体のサケの3Dレース"></canvas>
+    <div class="screen-shade" aria-hidden="true"></div>
+    <header class="hud">
+      <div class="route" id="route" hidden>
+        <div class="timing">
+          <div class="placing" aria-label="順位"><b id="rank">–</b> <span>/ 5</span></div>
+          <time id="timer">00:00.00</time>
+        </div>
+        <p class="route-place" id="place">石狩川 · 旭橋下流</p>
+        <h1 id="objective">橋をくぐる</h1>
+        <div class="route-progress">
+          <div class="race-track">
+            <progress id="progress" max="1" value="0" aria-label="コースの進行度"></progress>
+            <div id="markers" aria-hidden="true"></div>
+          </div>
+          <span id="distance">—</span>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="glass" id="mute" title="効果音をミュート (M)" aria-label="効果音をミュート" aria-pressed="false" aria-keyshortcuts="M" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z"/>
+            <path class="volume" d="M15.5 8.4a5 5 0 0 1 0 7.2m2.9-10a9 9 0 0 1 0 12.8"/>
+            <path class="silence" d="m16 9 6 6m0-6-6 6"/>
+          </svg>
+        </button>
+        <button class="glass view-button" id="view" title="Eキーまたはゲーム画面で左クリック長押し" aria-pressed="false" hidden>潜水 <kbd>E</kbd></button>
+        <button class="glass" id="restart" hidden>やり直す</button>
+        <button class="glass" id="choose" hidden>サケ選択</button>
+        <button class="glass" id="credits-button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v2"/></svg>
+          参考資料・出典
+        </button>
+      </div>
+    </header>
+
+    <section id="intro" class="intro" aria-labelledby="intro-title">
+      <div class="river-brand">
+        <svg viewBox="0 0 66 48" aria-hidden="true">
+          <path fill="currentColor" d="M4 36Q12 32 14 26L8 18Q16 17 21 21L29 14L33 6L41 8Q54 2 65 7L54 10L61 11Q55 17 47 19L42 26L38 22Q26 24 20 29Q17 39 4 36Z"/>
+          <circle cx="54" cy="8.4" r="1.45" fill="#0d2a35"/>
+          <path d="M21 24Q33 15 48 13M48 8Q44 11 49 17" fill="none" stroke="#0d3843" stroke-width="1.7"/>
+          <path fill="#ff917a" d="M0 42Q16 37 30 35T61 25Q54 34 36 38T0 42M30 44Q47 39 61 35Q52 43 30 44"/>
+        </svg>
+        <div>石狩川<small>ISHIKARI RIVER</small></div>
+      </div>
+      <div class="select-heading">
+        <span lang="en">SALMON SELECT</span>
+        <h1 id="intro-title">サケを選択</h1>
+      </div>
+      <div id="showcase" class="showcase">
+        <button class="cycle" id="previous" aria-label="前のサケ">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
+        </button>
+        <div id="rotate" aria-label="ドラッグでモデルを回転" role="img"></div>
+        <button class="cycle" id="next" aria-label="次のサケ">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg>
+        </button>
+      </div>
+      <div class="selection-controls">
+        <div class="rotate-hint">
+          <svg viewBox="0 0 32 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 14C5 13 2 11 2 8c0-7 28-7 28 0 0 3-5 6-13 6m5-4-5 4 5 3"/></svg>
+          <span id="selection-hint" role="status">読み込み中</span>
+        </div>
+        <div id="lineup" role="group" aria-label="サケの種類"></div>
+        <p class="error-text" id="load-error" role="alert" hidden></p>
+      </div>
+      <div class="select-footer">
+        <div class="course-info">
+          <svg viewBox="0 0 54 38" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none">
+            <path d="M1 21h52M1 17h6Q27-12 47 17h6M4 21v6m46-6v6M11 12v9m32-9v9M18 6v15m18-15v15M27 3v18M2 30q6 4 12 0t12 0 12 0 12 0M6 35q4 2 8 0m12 0q6 3 12 0"/>
+          </svg>
+          <div><small>北海道・石狩川　／　9月の朝</small><strong>遡上レース　旭橋から石狩岳の源流へ</strong></div>
+        </div>
+        <button class="primary" id="start" disabled>
+          <span>読み込み中</span>
+          <svg viewBox="0 0 26 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.7"><path d="m3 3 8 8-8 8m10-16 8 8-8 8"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <div class="play-hud" id="play-hud" hidden>
+      <div id="swimmer-tags" aria-hidden="true"></div>
+      <div id="region" role="status" hidden><small></small><span></span></div>
+      <div id="signal" role="status" aria-live="polite" hidden></div>
+      <div class="grid-guide" id="grid-guide">
+        <span class="desktop-guide"><kbd>W</kbd> または <kbd>↑</kbd> 長押しでスタート</span>
+        <span class="touch-guide">↑ または 加速 を長押しでスタート</span>
+      </div>
+      <div class="message glass" id="message" role="status" aria-live="polite" hidden></div>
+      <div class="keys glass" aria-label="キーボード操作">
+        <span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> 泳ぐ</span>
+        <span><kbd>Shift</kbd> 加速</span>
+        <span><kbd>E</kbd> / 左クリック長押しで潜水</span>
+        <span><kbd>Space</kbd> ジャンプ</span>
+      </div>
+      <div class="touch" aria-label="タッチ操作">
+        <div class="touch-steer">
+          <button class="glass" id="touch-left" aria-label="左へ泳ぐ">←</button>
+          <button class="glass" id="touch-forward" aria-label="前へ泳ぐ">↑</button>
+          <button class="glass" id="touch-right" aria-label="右へ泳ぐ">→</button>
+        </div>
+        <div class="touch-actions">
+          <button class="glass" id="touch-boost">加速</button>
+          <button class="primary" id="touch-jump">跳ぶ</button>
+        </div>
+      </div>
+    </div>
+
+    <section class="finish" id="finish" aria-labelledby="finish-title" hidden>
+      <div class="result-label">RACE RESULT</div>
+      <h2 id="finish-title" tabindex="-1">命をつなぐ</h2>
+      <div class="spawned">石狩川の源流で産卵を終えました</div>
+      <p id="result-time"></p>
+      <button class="primary" id="again"><span>再レース</span><span aria-hidden="true">→</span></button>
+      <button class="glass" id="finish-choose">サケを選び直す</button>
+    </section>
+
+    <section class="death" id="death" hidden aria-labelledby="death-title">
+      <h2 id="death-title" tabindex="-1">YOU DIED</h2>
+      <div class="death-actions">
+        <button class="glass" id="death-retry">再レース <kbd>R</kbd></button>
+        <button class="glass" id="death-choose">サケを選び直す</button>
+      </div>
+    </section>
+
+    <dialog id="credits" class="glass" aria-labelledby="credits-title">
+      <h2 id="credits-title">参考資料・出典</h2>
+      <h3>環境音・効果音</h3>
+      <p><a href="https://github.com/LuminaBench/lumina-sfx" target="_blank" rel="noreferrer">Lumina SFX</a> で流水、水しぶき、泡、ヒグマとカラスの声を制作しました。<a href="./sfx/manifest.json" target="_blank" rel="noreferrer">録音素材とクレジット</a></p>
+      <h3>水面・水中表現</h3>
+      <p><a href="https://salmon.petergostev.chatgpt.site/" target="_blank" rel="noreferrer">Salmon Run</a> の水際の視点や波の崩れ方を参考にしました。<a href="https://github.com/petergpt/salmon-run" target="_blank" rel="noreferrer">公開コード</a>の反射と屈折、流れに沿う泡、しぶきを水膜と粒に分ける手法を参考に、石狩川のコース用にThree.jsで実装しています。</p>
+      <p>© 2026 Peter (petergpt) and Salmon Run contributors · <a href="./licenses/salmon-run.txt" target="_blank" rel="noreferrer">MIT License</a></p>
+      <p>川底の石 · <a href="https://polyhaven.com/a/river_small_rocks" target="_blank" rel="noreferrer">River Small Rocks</a> · Rob Tuytel、Rico Cilliers · Poly Haven · <a href="https://polyhaven.com/license" target="_blank" rel="noreferrer">CC0</a></p>
+      <h3>源流エリアと産卵</h3>
+      <p><a href="https://www.hkd.mlit.go.jp/sp/iwamizawa_kasen/e1lg9o0000002hxb.html" target="_blank" rel="noreferrer">北海道開発局「石狩川」</a>と<a href="https://kac-yama.hatenablog.jp/entry/2014/08/10/000000" target="_blank" rel="noreferrer">北見山岳会の石狩沢遡行記録</a>をもとに、石狩岳西側の細い沢と岩場をイメージしました。遠景にはニペソツ山側から撮影された<a href="https://commons.wikimedia.org/wiki/File:Mount_Ishikari_from_Nipesotsu-Maruyama_Volcanic_Group_2005-08-17.jpg" target="_blank" rel="noreferrer">石狩岳の写真</a>（Alpsdake、CC0）を使用しています。</p>
+      <p>石狩沢までサケが遡る設定と源流の産卵場はゲーム用の創作です。明るい砂利の産卵床は<a href="https://salmon-museum.jp/data/ssm%2030th%20anniversary06.pdf#page=9" target="_blank" rel="noreferrer">札幌市豊平川さけ科学館の資料</a>を参考にしました。</p>
+      <h3>森エリア</h3>
+      <p>渓谷に並ぶ柱状の岩壁は<a href="https://www.geosites-hokkaido.org/geosites/site0344.html" target="_blank" rel="noreferrer">北海道地質百選「層雲峡の大函」</a>を、針葉樹の林や倒木のまわりに育つ若木は<a href="https://www.rinya.maff.go.jp/hokkaido/kamikawatyubu/hogorin.html" target="_blank" rel="noreferrer">北海道森林管理局「大雪山原生林保護林」</a>を参考にしました。</p>
+      <p>Poly Haven · <a href="https://polyhaven.com/license" target="_blank" rel="noreferrer">CC0</a> · <a href="https://polyhaven.com/a/mossy_rock" target="_blank" rel="noreferrer">苔のついた石</a>、<a href="https://polyhaven.com/a/rock_pitted_mossy" target="_blank" rel="noreferrer">岩肌</a>、<a href="https://polyhaven.com/a/pine_bark" target="_blank" rel="noreferrer">樹皮</a>、<a href="https://polyhaven.com/a/forrest_ground_01" target="_blank" rel="noreferrer">林床</a>、<a href="https://polyhaven.com/a/fern_02" target="_blank" rel="noreferrer">シダ</a>、<a href="https://polyhaven.com/a/tree_small_02" target="_blank" rel="noreferrer">低木の葉</a></p>
+      <h3>地形・写真</h3>
+      <p>旭橋から上川盆地、層雲峡の大函、大雪山の原生林へ。石狩川の実景をもとに区間を短縮してつなぎました。ジャンプで越える3つの滝と森の脇滝はゲーム用の架空の地形です。</p>
+      <ul>
+        <li>旭橋の構造と寸法 · <a href="https://www.hkd.mlit.go.jp/as/douro_keikaku/ho928l0000005ugh.html" target="_blank" rel="noreferrer">旭川開発建設部</a> · <a href="https://committees.jsce.or.jp/heritage/node/208" target="_blank" rel="noreferrer">土木学会</a></li>
+        <li>永山橋周辺の河道 · <a href="https://www.hkd.mlit.go.jp/as/tisui/vkvvn80000000wub-att/vkvvn80000000x6z.pdf#page=7" target="_blank" rel="noreferrer">旭川開発建設部</a></li>
+        <li>石狩の稲田と防風林 · t-konno · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a> · <a href="https://commons.wikimedia.org/wiki/File:稲畑（rice_field）_-_panoramio_-_t-konno.jpg" target="_blank" rel="noreferrer">稲畑</a> · <a href="https://commons.wikimedia.org/wiki/File:稲刈り（Rice_reaping）_-_panoramio.jpg" target="_blank" rel="noreferrer">稲刈り</a></li>
+        <li>上流の山並み · pakku · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a> · <a href="https://commons.wikimedia.org/wiki/File:大雪湖（Lake_of_Daisets）_-_panoramio.jpg" target="_blank" rel="noreferrer">大雪湖</a></li>
+        <li>上流の樹林のテクスチャ · N. Boak, Katmai National Park and Preserve · <a href="https://commons.wikimedia.org/wiki/File:Brooks_Falls_NPS_Photo_N._Boak_(48823277647).jpg" target="_blank" rel="noreferrer">写真（パブリックドメイン）</a></li>
+        <li>旭橋と大雪山 · Masal64 · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0</a> · <a href="https://commons.wikimedia.org/wiki/File:Asahibashi_Bridge_and_Mt._Daisetsuzan_Range.jpg" target="_blank" rel="noreferrer">写真</a></li>
+        <li>近文大橋周辺の草地 · Masal64 · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0</a> · <a href="https://commons.wikimedia.org/wiki/File:Chikabumiohashi_Bridge.jpg" target="_blank" rel="noreferrer">写真</a></li>
+        <li>夏の石狩川の空 · t-konno · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a> · <a href="https://commons.wikimedia.org/wiki/File:Ishicari_river_2009_Summer_-_panoramio.jpg" target="_blank" rel="noreferrer">写真</a></li>
+        <li>神居古潭の岩 · DrTerraKhan · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a> · <a href="https://commons.wikimedia.org/wiki/File:Pot_hole_at_Kamuikotan_(Asahikawa,_Hokkaido)_No._2.JPG" target="_blank" rel="noreferrer">写真</a></li>
+      </ul>
+      <p>写真は一部を切り出し、背景の透過や色調整を行っています。写真から作ったテクスチャには元写真のライセンスが適用されます。</p>
+      <form method="dialog"><button class="glass">閉じる</button></form>
+    </dialog>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

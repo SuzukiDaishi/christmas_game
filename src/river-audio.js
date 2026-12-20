@@ -1,0 +1,189 @@
+import { MathUtils } from 'three';
+import { createCalls, playCall } from './calls.js';
+import { SpatialMixer } from './spatial-audio.js';
+import { CASCADES, FALLS, FALL_HALF_WIDTH, THIRD_FALL, raceTimeScale, riverCenter, waterLevel } from './route.js';
+
+const files = [
+  'river-left', 'river-right', 'bubbles', 'wake', 'cascade',
+  'splash-a', 'splash-b', 'splash-c', 'bear', 'crow-a', 'crow-b', 'crow-c',
+];
+
+async function loadSounds(context, clips) {
+  await Promise.all(files.map(async name => {
+    try {
+      const response = await fetch(new URL('sfx/' + name + '.wav', document.baseURI));
+      if (!response.ok) throw new Error(String(response.status));
+      clips[name] = await context.decodeAudioData(await response.arrayBuffer());
+    } catch (error) {
+      // A single failed request should not silence the remaining cues.
+      console.warn('効果音を読み込めませんでした', name, error);
+    }
+  }));
+}
+
+// Represent the wide falls by two independent streams across the lip.
+// Small tributaries have a single emitter where they hit the river.
+const streams = [
+  ...FALLS.flatMap(s => [-1, 1].map(side => ({
+    s, x: riverCenter(s) + side * FALL_HALF_WIDTH / 2, y: waterLevel(s - 1) + 0.5,
+    ref: 7, range: 54, level: 1.85, rate: side === 1 ? 0.83 : 0.91,
+  }))),
+  ...CASCADES.map(c => ({
+    ...c, y: waterLevel(c.s) + 0.35, ref: 3.5, range: 29,
+    level: 0.88 + c.height * 0.052, rate: 1.05 + c.width * 0.08,
+  })),
+];
+
+function distanceTo(point, camera) {
+  const { x, y, z } = camera.position;
+  return Math.hypot(point.x - x, point.y - y, point.s + z);
+}
+
+export class RiverAudio {
+  constructor(context, clips, destination) {
+    this.context = context;
+    this.mixer = new SpatialMixer(context, destination);
+    this.clips = clips ?? createCalls(context);
+    if (!clips) this.ready = loadSounds(context, this.clips);
+    this.loops = new Map();
+    this.pending = [];
+    this.bears = new Set();
+    this.muted = false;
+    this.reset();
+  }
+
+  reset({ immediate = false } = {}) {
+    this.mixer.clear(immediate);
+    this.take = 0;
+    this.pending.length = 0;
+    this.loops.clear();
+    this.bears.clear();
+    this.bird = null;
+    this.wet = false;
+  }
+
+  // Pause the audio clock too, including the other birds in a delayed call.
+  pause(paused) {
+    if (this.paused === paused && (paused || this.context.state === 'running')) return;
+    this.paused = paused;
+    const change = paused ? this.context.suspend() : this.context.resume();
+    change.catch(() => {});
+  }
+
+  // Buffer events until this frame's camera has taken its final position.
+  splash(x, y, s, scale = 1) {
+    this.pending.push({ x, y, s, scale });
+  }
+
+  playSplashes(camera) {
+    let count = 0;
+    for (const point of this.pending) {
+      if (count >= 8) break;
+      if (distanceTo(point, camera) >= 24) continue;
+      const scale = point.scale;
+      const i = this.take++ % 3;
+      const sample = this.clips[['splash-a', 'splash-b', 'splash-c'][i]];
+      this.mixer.play(sample, point, {
+        ref: 3.2, range: 24,
+        level: [1.06, 0.81, 0.92][i] * scale,
+        rate: MathUtils.clamp(1.65 - scale * 0.48 + 0.07 * i, 0.84, 1.7),
+      });
+      count++;
+    }
+    this.pending.length = 0;
+  }
+
+  loop(key, name, point, level, options) {
+    const clip = this.clips[name];
+    if (!clip) return;
+    let voice = this.loops.get(key);
+    if (!voice) {
+      if (!level) return;
+      voice = this.mixer.play(clip, point, { ...options, loop: true, level });
+      this.loops.set(key, voice);
+    }
+    voice.level = level;
+  }
+
+  stopLoop(key) {
+    const voice = this.loops.get(key);
+    if (!voice) return;
+    this.mixer.stop(voice);
+    this.loops.delete(key);
+  }
+
+  water(race, camera, wet) {
+    const { player } = race;
+    const shallow = MathUtils.smoothstep(player.s, THIRD_FALL + 6, THIRD_FALL + 62);
+    // Diffuse water at the listener, with each side using a different take.
+    const bed = 0.56 - shallow * 0.15;
+    this.loop('left', 'river-left', null, bed, { pan: -0.68 });
+    this.loop('right', 'river-right', null, bed, { pan: 0.68, rate: 0.967 });
+    this.loop('deep', 'bubbles', null, 1.45 + player.speed * 0.045, { submerged: true });
+    for (const [i, stream] of streams.entries()) {
+      if (distanceTo(stream, camera) < stream.range) {
+        this.loop(stream, 'cascade', stream, stream.level, {
+          ref: stream.ref, range: stream.range, rate: stream.rate, width: 0.18, offset: (i * 1.79) % 6,
+        });
+      } else this.stopLoop(stream);
+    }
+
+    // The wake moves with the swimmer. Offsets keep adjacent racers from
+    // summing identical phases when the entire field accelerates together.
+    race.racers.forEach((fish, i) => {
+      const range = 16;
+      if (fish.dead || fish.spawn || distanceTo(fish, camera) >= range) {
+        this.stopLoop(fish);
+        return;
+      }
+      const swimming = !(fish.airborne || fish.carried);
+      const power = swimming ? MathUtils.smoothstep(fish.speed, 0.3, 7.5) * (1 - fish.dive) : 0;
+      const level = power * (fish === player ? 1.02 : 0.54);
+      this.loop(fish, 'wake', fish, level, {
+        ref: 2.4, range, rate: 1.05 + 0.053 * i, offset: i * 1.29,
+      });
+    });
+
+    if (wet > 0.52 && !this.wet) {
+      this.wet = true;
+      if (player.dive > 0) this.splash(player.x, waterLevel(player.s), player.s, 0.72);
+    } else if (wet < 0.28 && this.wet) {
+      this.wet = false;
+      if (!player.airborne && !player.spawn) this.splash(player.x, waterLevel(player.s), player.s, 0.5);
+    }
+  }
+
+  predators(race) {
+    const bird = race.eagle;
+    if (bird?.phase === 'dive' && this.bird !== bird) {
+      this.bird = bird;
+      playCall(this.mixer, this.clips, bird);
+    }
+    for (const bear of race.bears) {
+      if ((bear.phase === 'chase' || bear.phase === 'swipe') && !this.bears.has(bear)) {
+        this.bears.add(bear);
+        if (Math.abs(bear.s - race.player.s) < 32) {
+          // Sample the bear's moving head, not the waterline of its ford.
+          const head = {
+            get x() { return bear.x; },
+            get s() { return bear.s; },
+            get y() { return waterLevel(bear.s) + 1.1; },
+          };
+          this.mixer.play(this.clips.bear, head, { level: 2.35, ref: 6, range: 32, rate: 0.94 });
+        }
+      }
+      if (bear.phase !== 'chase' && bear.phase !== 'swipe') this.bears.delete(bear);
+    }
+  }
+
+  update(race, camera, wet) {
+    if (this.paused) return;
+    // Start the glide before adding the takeoff or landing splash.
+    this.mixer.setTimeScale(raceTimeScale(race.player));
+    this.water(race, camera, wet);
+    this.predators(race);
+    this.playSplashes(camera);
+    const ending = race.phase === 'dead' || race.phase === 'finished';
+    this.mixer.update(camera, wet, this.muted ? 0 : ending ? 0.19 : 1);
+  }
+}
