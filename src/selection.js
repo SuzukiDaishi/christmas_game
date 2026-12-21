@@ -64,12 +64,13 @@ export function createSelection(renderer, roster, spines, lite = false) {
     // Fit the model to the space between the heading and the controls.
     const pixelsPerUnit = Math.min(rect.width * 0.9, rect.height * 2.45) / 1.28;
     heightLimit = .93 * rect.height / (pixelsPerUnit * 1.28);
-    camera.left = -innerWidth / (2 * pixelsPerUnit);
+    const { clientWidth: width, clientHeight: height } = renderer.domElement;
+    camera.left = -width / (2 * pixelsPerUnit);
     camera.right = -camera.left;
     camera.top = (rect.top + rect.height / 2) / pixelsPerUnit;
-    camera.bottom = camera.top - innerHeight / pixelsPerUnit;
+    camera.bottom = camera.top - height / pixelsPerUnit;
     camera.updateProjectionMatrix();
-    if (backdrop) backdrop.material.uniforms.aspect.value = innerWidth / innerHeight;
+    if (backdrop) backdrop.material.uniforms.aspect.value = width / height;
   }
   new ResizeObserver(layout).observe(stage);
 
@@ -102,7 +103,6 @@ export function createSelection(renderer, roster, spines, lite = false) {
     stage.setAttribute('aria-label', fish.name + '、ドラッグで回転');
   }
 
-  document.getElementById('selection-hint').textContent = 'ドラッグで回転';
   document.getElementById('previous').addEventListener('click', () => select(index - 1));
   document.getElementById('next').addEventListener('click', () => select(index + 1));
   stage.addEventListener('pointerdown', (event) => {

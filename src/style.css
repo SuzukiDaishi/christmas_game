@@ -3,7 +3,7 @@
 :root {
   font: 400 1rem/1.55 "Yu Gothic UI", "Hiragino Kaku Gothic ProN", Meiryo, system-ui, sans-serif;
   color: #f2f5ec;
-  background: #172721;
+  background: #062129;
   color-scheme: dark;
   --muted: #c3d0c6;
   --line: rgba(213, 234, 224, .3);
@@ -12,7 +12,17 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; overflow: hidden; }
+/* An iOS Home Screen launch can report a dynamic viewport one status bar
+   short. Size the document itself to the full viewport in installed mode. */
+@supports (height: 100dvh) {
+  :root { --app-height: 100dvh; }
+}
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root { --app-height: 100vh; }
+}
+:root[data-standalone] { --app-height: 100vh; }
+html, body { height: var(--app-height, 100%); overflow: hidden; overscroll-behavior: none; }
+body { position: relative; margin: 0; }
 html, body, #game, #game * {
   -webkit-user-select: none;
   user-select: none;

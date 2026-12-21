@@ -5,7 +5,8 @@ button { touch-action:manipulation; }
 button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline-offset:4px; }
 #game:is([data-mode=album],[data-mode=loading],[data-mode=unlocks],[data-mode=error],[data-mode=complete]) .hud {display:none;}
 #game:is([data-mode=home],[data-mode=title],[data-mode=loading],[data-mode=album]) #river { visibility:hidden; }
-#recovering {position:fixed;inset:0;z-index:110;display:grid;place-content:center;justify-items:center;padding:2rem;background:#062129ed;text-align:center;}
+#recovering {position:absolute;inset:0;z-index:110;display:grid;place-content:center;justify-items:center;padding:2rem;background:#062129ed;text-align:center;}
+#recovering .load-meter {width:min(75vw,22rem);}
 #lobby {
   /* The lobby stays mounted from the title through loading and home. */
   --poster:url('./ishikari-still-wide.webp');
@@ -29,7 +30,8 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   text-shadow:0 3px 24px #031b1c80;
   animation:arrive .7s ease-out;
 }
-#home,#loading,#enter,#load-failed {margin-top:clamp(2rem,8vh,5rem);animation:arrive .5s ease-out;}
+#home,#loading,#enter,#title-loading,#load-failed {margin-top:clamp(2rem,8vh,5rem);animation:arrive .5s ease-out;}
+#title-loading {max-width:24rem;height:3.7rem;margin-bottom:0;text-shadow:0 2px 6px #00151f;animation:show-grid-loader .12s .18s both;}
 #home {display:flex;gap:.8rem;flex-wrap:wrap;}
 #lobby button {
   min-height:3.7rem;border-radius:9px;display:inline-flex;gap:1.4em;align-items:center;justify-content:space-between;
@@ -48,6 +50,7 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
 #game:is([data-mode=title],[data-mode=home]) .toolbar {max-width:100%;}
 #game:is([data-mode=title],[data-mode=home]) .toolbar button {min-height:44px;}
 #open-app.ready svg {color:var(--accent);}
+#app-percent {font-size:.8rem;color:var(--peach);font-variant-numeric:tabular-nums;}
 #app-info {
   width:min(92vw,23rem); max-height:86dvh; text-align:center; border-radius:22px;
   background:linear-gradient(150deg,#194652,#062129) !important; border:1px solid #ffffff42;
@@ -62,11 +65,52 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
 #offline-progress {width:100%;height:.5rem;accent-color:var(--peach);}
 /* Keep the title anchored while the button row changes to the progress bar. */
 #loading {max-width:24rem;height:3.7rem;text-shadow:0 2px 6px #00151f;}
-.loading-line {border-radius:3px;overflow:hidden;background:#ffffff42;height:3px;margin-bottom:1rem;}
-.loading-line:after {content:"";display:block;width:38%;height:100%;background:var(--peach);animation:stream 1.3s infinite ease-in-out;}
+.load-meter {display:flex;align-items:center;gap:1rem;margin-bottom:.6rem;}
+.load-track {
+  position:relative;flex:1;overflow:hidden;border-radius:4px;
+  background:#ffffff38;box-shadow:0 1px 6px #04171b52;
+}
+.load-meter progress {display:block;width:100%;height:6px;float:none;background:transparent;}
+.load-meter progress::-webkit-progress-bar {background:transparent;}
+.load-meter progress::-webkit-progress-value {background:#ff997d;border-radius:4px;}
+.load-meter progress::-moz-progress-bar {background:#ff997d;border-radius:4px;}
+.load-meter strong {color:#fffaf1;min-width:3.1em;text-align:right;font:700 1rem/1.2 Arial,sans-serif;font-variant-numeric:tabular-nums;}
+.inline-load {
+  pointer-events:none;gap:.7rem;padding:.65rem 1rem;border-radius:1.5rem;
+  background:#051e28f2;color:#f9fffc;box-shadow:0 2px 14px #00131942;
+  width:min(88vw,20rem);margin:0 auto;font-size:.82rem;white-space:nowrap;
+  animation:show-grid-loader .12s .18s both;
+}
+.inline-load strong {font-size:.9rem;}
+:is(#album,#unlocks,#dinner) > .inline-load {
+  position:fixed;inset:auto 0 max(1rem,env(safe-area-inset-bottom));z-index:3;
+}
+#dinner > .inline-load {top:max(1rem,env(safe-area-inset-top));bottom:auto;}
+#dish-art {position:relative;}
+#dish-art .inline-load {position:absolute;inset:50% auto auto 50%;translate:-50% -50%;width:min(78vw,17rem);}
+#photo-sources .inline-load {width:min(100%,20rem);}
+#grid-loading {
+  position:absolute;inset:0;z-index:105;display:grid;place-items:center;touch-action:none;
+  color:#fffaf1;text-align:center;
+  background:linear-gradient(#021f28cd,#031d24f2),url('./ishikari-still-wide.webp') center 40% / cover #062129;
+  /* The layer exists before WebGL starts. Short transitions stay transparent. */
+  animation:show-grid-loader .12s .18s both;will-change:opacity;
+}
+@keyframes show-grid-loader {from{opacity:0}to{opacity:1}}
+.grid-loading-content {width:min(80vw,24rem);}
+.grid-loading-content h2 {font:700 clamp(1.55rem,4vw,2.15rem)/1.4 "Yu Mincho","Hiragino Mincho ProN",serif;letter-spacing:.1em;margin:0 0 1.5rem;}
+.grid-loading-content [data-stage] {font-size:.875rem;letter-spacing:.07em;color:#deebe8;}
+.grid-loading-content .load-meter {margin-bottom:1rem;}
+@media (prefers-reduced-motion:no-preference) {
+  .load-track::after {
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(100deg,transparent 42%,#fffb,transparent 58%);
+    animation:glint 1.6s linear infinite;will-change:transform;
+  }
+  @keyframes glint {from {transform:translateX(-65%)}to {transform:translateX(65%)}}
+}
 #loading small,.album-label small,#dish-id,#unlocks>small {font:700 .76rem/1.4 Arial,sans-serif;letter-spacing:.17em;color:var(--peach);}
 #loading p {line-height:1.85;margin:.55rem 0 0;font-size:.95rem;}
-@keyframes stream {from{transform:translateX(-105%)}to{transform:translateX(264%)}}
 @keyframes arrive {from{opacity:0;translate:0 .6rem}to{opacity:1;translate:0 0}}
 @media (max-aspect-ratio: 1/1) {
   #lobby {
@@ -77,8 +121,9 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   }
   .lobby-content {top:auto;bottom:max(11.5%,calc(env(safe-area-inset-bottom) + 2.4rem));left:7%;width:86%;transform:none;}
   #game-title {font-size:min(24vw,12.5vh);text-align:center;margin:0;padding-left:.07em;}
-  #home,#enter,#loading,#load-failed {margin-top:4.5vh;}
-  .loading-line {margin-bottom:.45rem;}
+  #home,#enter,#title-loading,#loading,#load-failed {margin-top:4.5vh;}
+  #grid-loading {background-image:linear-gradient(#021f28cd,#031d24f2),url('./ishikari-still-tall.webp');}
+  #loading .load-meter {margin-bottom:.25rem;}
   #loading p {line-height:1.5;margin-top:.25rem;text-wrap:pretty;}
   #enter {width:100%;}
   #home {gap:3vw}
@@ -88,7 +133,7 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
 @media (max-aspect-ratio:1/1) and (max-height:700px) {
   .lobby-content {bottom:max(7%,calc(env(safe-area-inset-bottom) + 2.8rem));}
   #game-title {font-size:min(22vw,11vh);}
-  #home,#enter,#loading,#load-failed {margin-top:3vh;}
+  #home,#enter,#title-loading,#loading,#load-failed {margin-top:3vh;}
   #loading p {font-size:.86rem;}
 }
 @media (min-aspect-ratio:2/3) and (max-aspect-ratio:1/1) and (min-width:560px) {
@@ -98,7 +143,7 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   }
   .lobby-content {display:flex;align-items:center;justify-content:space-between;bottom:max(4.5%,env(safe-area-inset-bottom));}
   #game-title {font-size:9vw;}
-  #home,#enter,#loading,#load-failed {margin:0;width:56%;}
+  #home,#enter,#title-loading,#loading,#load-failed {margin:0;width:56%;}
   #home {gap:1.5vw;}
 }
 #album,#unlocks {position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;background:radial-gradient(ellipse at 60% 0,#14495a,transparent 75%),#061d27;}
@@ -171,7 +216,8 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   width:min(54vw,86vh);aspect-ratio:2;display:grid;place-items:center;
   filter:drop-shadow(.4vmin .7vmin .6vmin #230604bd) drop-shadow(1vmin 1.6vmin 1vmin #17050291);
 }
-/* With just the backdrop and one pickup, give the main dish more room. */
+/* With no side dishes, center the player's platter on the runner. */
+.feast-platter:only-of-type {top:50%;width:min(74vw,118vh);}
 .feast-platter:nth-child(3) {left:55%;top:57%;width:min(63vw,102vh);}
 .feast-platter > * {grid-area:1/1;width:100%;}
 .feast-platter canvas {
@@ -182,9 +228,10 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   background:radial-gradient(ellipse at 42% 39%,transparent 29%,#2f0a0022 69%,#19010068 110%);
 }
 @media (orientation:portrait) {
-  .feast-cloth {inset:50% auto auto 50%;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg) scaleY(-1);}
+  .feast-cloth {inset:50% auto auto 50%;width:var(--app-height,100vh);height:100vw;transform:translate(-50%,-50%) rotate(90deg) scaleY(-1);}
   .feast-plate {left:var(--px);top:var(--py);}
   .feast-platter {top:50%;width:min(94vw,64vh);}
+  .feast-platter:only-of-type {width:95vw;}
   .feast-platter:nth-child(3) {left:50%;top:57%;width:min(95vw,76vh);}
 }
 .feast-faces {background:#23120b;}

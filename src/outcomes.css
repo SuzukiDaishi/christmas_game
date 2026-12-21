@@ -120,7 +120,8 @@
   animation:fracture 2s .765s both;
 }
 #death h2::after {top:81%;}
-#death .death-actions {animation:darken .8s 1.67s both;}
+#death .death-actions:has(:disabled) {visibility:hidden;animation:none;}
+#death .death-actions {animation:darken .32s ease-out both;}
 #death .death-actions:focus-within {animation:none;}
 @keyframes sink {
   0% {filter:none;}

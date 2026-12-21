@@ -71,7 +71,13 @@ test('the dinner keeps the full pickup order, including repeats and already cata
   assert.equal(afterAwards(bag,added),'unlocks');
   assert.deepEqual(race.bag,[old,fresh,old,fresh,old]);
   assert.equal(afterAwards(bag,bankDishes(race,known)),'dinner');
-  assert.equal(afterAwards([],[]),'home');
+});
+test('an empty bag skips registration and still goes to the player platter',()=>{
+  const race = {phase:'finished',bag:[]};
+  const added = bankDishes(race,new Set(),()=>assert.fail('nothing to save'));
+  assert.deepEqual(added,[]);
+  assert.equal(afterAwards(race.bag,added),'dinner');
+  assert.deepEqual(race.bag,[]);
 });
 test('all five courseside items boost once, registration is unique and only for finishers',()=>{
   const r=createRace();

@@ -91,7 +91,7 @@ test('dinner schedules each plate once, bypasses river filtering and stops on sk
   const camera = new PerspectiveCamera();
   const clips = { feast:{duration:6.5}, setting:{duration:.28} };
   const audio = new RiverAudio(context, clips);
-  for (const n of [1, 2, 3, 4, 5]) {
+  for (const n of [0, 1, 2, 3, 4, 5]) {
     audio.updateDinner(camera,n,0);
     audio.updateDinner(camera,n,.2);
     const voices = [...audio.mixer.voices];
@@ -102,7 +102,7 @@ test('dinner schedules each plate once, bypasses river filtering and stops on sk
       Array.from({length:n},(_,i)=>.60+.18*i));
     const platter = voices.at(-1);
     assert.equal(platter.source.buffer,clips.setting);
-    assert.equal(platter.source.when,Math.max(1.1,.68+.18*n));
+    assert.equal(platter.source.when,n === 0 ? .60 : Math.max(1.1,.68+.18*n));
     assert.ok(platter.options.rate < .9);
     audio.muted = true;
     audio.updateDinner(camera,n,.7);

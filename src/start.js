@@ -2,6 +2,7 @@ import './style.css';
 import './interface.css';
 import { openAlbum, updateTotal } from './museum.js';
 import { saveGame, lite } from './app.js';
+import { afterPaint, bootProgress, displayProgress } from './loading.js';
 
 const el = id => document.getElementById(id);
 const mode = () => el('game').dataset.mode;
@@ -46,18 +47,16 @@ async function enter() {
   if (mode() !== 'title') return;
   unlockAudio();
   navigate('loading');
+  const progress = bootProgress(percent => displayProgress(el('loading'), percent));
   let i = Math.floor(Math.random()*trivia.length);
   el('trivia').textContent = trivia[i];
   const interval = setInterval(()=>{ el('trivia').textContent = trivia[++i % trivia.length]; }, 4250);
   try {
-    const [loaded] = await Promise.all([
-      import('./main.js').then(m=>m.boot({
-        audio, goHome:()=>navigate('home'),
-        controls:()=>pad,
-      })),
-      lite ? null : new Promise(resolve=>setTimeout(resolve,2200)),
-    ]);
-    game = loaded;
+    const [{ boot }] = await Promise.all([import('./main.js'), afterPaint()]);
+    progress.done('game');
+    game = await boot({audio, goHome:()=>navigate('home'), controls:()=>pad, progress, fail});
+    progress.done('ready');
+    await afterPaint();
     navigate('home');
     if (!lite) saveGame();
   } catch (error) { fail(error); }
@@ -68,12 +67,16 @@ el('reload').onclick=()=>location.reload();
 el('items').onclick=()=>navigate('album');
 el('play').onclick=()=>navigate('intro');
 document.querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>navigate('home'));
+displayProgress(el('title-loading'), 100);
+el('title-loading').hidden=true;
+el('enter').hidden=false;
 el('enter').focus({preventScroll:true});
 
 function modal() { return document.querySelector('dialog[open]#credits, #app-info[open]') ?? document.querySelector('dialog[open]'); }
 function back() {
   if (modal()) modal().close();
-  else if (['album','intro','dead','dinner'].includes(mode())) navigate('home');
+  else if (mode()==='dead') el('death').querySelector('[data-home]').click();
+  else if (['album','intro','dinner'].includes(mode())) navigate('home');
   else if (mode()==='unlocks') el('after-album').click();
   else if (mode()==='complete') el('continue').click();
   else if (mode()==='playing') el('choose').click();
@@ -150,7 +153,7 @@ function poll(now) {
   if (!navigator.getGamepads) return;
   let gp;
   try {
-    if (!document.hidden && !el('game').inert) gp = Array.from(navigator.getGamepads()).find(g=>g?.connected);
+    if (!document.hidden) gp = Array.from(navigator.getGamepads()).find(g=>g?.connected);
   } catch {
     // Embedded browsers may block the Gamepad API by permissions policy.
     pad = {};
@@ -165,6 +168,8 @@ function poll(now) {
   const a=button(0)||button(9), b=button(1);
   const dir = Math.abs(x)>.5 ? Math.sign(x) : Math.abs(y)>.5 ? Math.sign(y)*2 : 0;
   pad={connected:true, x, forward:gp.buttons[7]?.value>.14, dive:gp.buttons[6]?.value>.2};
+  // Track held buttons without treating the start press as a new input on resume.
+  if (el('game').inert) { previous={a,b,dir}; return; }
   if (b&&!previous.b) back();
   else if (a&&!previous.a) accept();
   else if (dir && (previous.dir!==dir || now>repeatAt) && (modal() || mode()!=='playing')) {

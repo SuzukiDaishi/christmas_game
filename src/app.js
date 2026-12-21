@@ -34,6 +34,8 @@ const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)');
 const installed = () => standalone.matches || navigator.standalone === true;
+// Some iOS Home Screen launches only expose the legacy standalone flag.
+document.documentElement.toggleAttribute('data-standalone', navigator.standalone === true);
 const production = import.meta.env.PROD;
 let installPrompt;
 let worker;
@@ -93,20 +95,25 @@ el('open-app').onclick = () => {
 function showOffline({ state, bytes, total }) {
   const progress = el('offline-progress');
   const save = el('save-app');
-  const percent = Math.floor(bytes * 100 / total);
+  const badge = el('app-percent');
+  const percent = state === 'ready' ? 100 : total > 0
+    ? Math.min(99, Math.floor((bytes || 0) * 100 / total)) : 0;
   const size = Math.ceil(total / 1e6);
   const messages = {
-    idle: (lite ? 'レース終了後に自動保存します。約' : '初回プレイ時に自動保存します。約') + size + ' MB',
+    idle: percent + '% 保存済み　' + (lite ? 'レース終了後に自動保存します。約' : '初回プレイ時に自動保存します。約') + size + ' MB',
     saving: '保存中　' + percent + '%',
-    ready: '保存済みです。通信がなくても遊べます。',
+    ready: '100% 保存済みです。通信がなくても遊べます。',
     error: '保存できませんでした。通信状態と空き容量を確認してください。',
     unavailable: 'この環境ではオフライン保存を利用できません。',
   };
   el('offline-status').textContent = messages[state];
   clearTimeout(checkTimeout);
+  checkTimeout = undefined;
   el('open-app').classList.toggle('ready', state === 'ready');
-  progress.hidden = state !== 'saving';
-  progress.value = percent || 0;
+  badge.hidden = state !== 'saving';
+  badge.textContent = percent + '%';
+  progress.hidden = state !== 'saving' && state !== 'ready';
+  progress.value = percent;
   save.hidden = state !== 'idle' && state !== 'error';
   save.textContent = state === 'error' ? 'もう一度保存' : '今すぐ保存';
 }
@@ -140,12 +147,13 @@ async function register() {
     if (event.data?.type === 'ishikari-status' && event.data.profile === profile) showOffline(event.data);
   });
   await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+  if (checkTimeout) el('offline-status').textContent = '保存状況を確認中　50%';
   worker = (await navigator.serviceWorker.ready).active;
   send(racing ? 'ishikari-pause' : requested || (!lite && installed()) ? 'ishikari-save' : 'ishikari-check');
 }
 if (production) {
   if (new URLSearchParams(location.search).has('app')) app.showModal();
-  el('offline-status').textContent = '保存状況を確認しています…';
+  el('offline-status').textContent = '保存状況を確認中　0%';
   checkTimeout = setTimeout(() => showOffline({state:'unavailable'}), 30000);
   register().catch(() => showOffline({state:'unavailable'}));
 }

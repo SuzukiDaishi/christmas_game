@@ -1,5 +1,6 @@
 import { DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene } from 'three';
 import { drawDish } from './museum.js';
+import { batchProgress, inlineProgress } from './loading.js';
 import { plateTime } from './collection.js';
 
 // Seconds from the first black frame. The dialogue and final clink share
@@ -62,6 +63,8 @@ function playerPlatter(renderer, fish) {
 }
 
 export function prepareDinner(root, bag, reduced, renderer, fish) {
+  const report = inlineProgress(root, '食卓を準備中');
+  const track = batchProgress(report);
   const table = root.querySelector('.feast-table');
   const closeup = root.querySelector('.feast-faces');
   const backdrop = image(new URL('./dinner/table.webp', import.meta.url), 'feast-cloth');
@@ -81,7 +84,7 @@ export function prepareDinner(root, bag, reduced, renderer, fish) {
     food.setAttribute('role','img');
     food.setAttribute('aria-label', dish.name);
     place.append(plate, food);
-    drawDish(food, dish, {plate:true}).catch(() => {
+    track(drawDish(food, dish, {plate:true})).catch(() => {
       const label = document.createElement('span');
       label.textContent = dish.name;
       food.replaceWith(label);
@@ -91,6 +94,7 @@ export function prepareDinner(root, bag, reduced, renderer, fish) {
   plates.push(playerPlatter(renderer, fish));
   table.replaceChildren(backdrop, ...plates);
   closeup.replaceChildren(portrait.cloneNode(), portrait);
+  for (const img of root.querySelectorAll('img')) track(img.decode()).catch(() => {});
   const video = document.createElement('video');
   video.playsInline = video.muted = true;
   video.poster = portrait.src;
@@ -100,7 +104,7 @@ export function prepareDinner(root, bag, reduced, renderer, fish) {
   // Fetch the whole short clip through the PWA cache. A direct video URL
   // issues byte-range requests that bypass our offline worker.
   if (!reduced) {
-    fetch(new URL('./dinner/faces.mp4', import.meta.url), {signal:abort.signal})
+    track(fetch(new URL('./dinner/faces.mp4', import.meta.url), {signal:abort.signal})
       .then(response => {
         if (!response.ok) throw Error(response.status);
         return response.blob();
@@ -108,7 +112,7 @@ export function prepareDinner(root, bag, reduced, renderer, fish) {
         if (abort.signal.aborted) return;
         url = URL.createObjectURL(blob);
         video.src = url;
-      }).catch(() => { /* keep the matching still */ });
+      })).catch(() => { /* keep the matching still */ });
   }
   let shot;
   function still() {
@@ -154,6 +158,7 @@ export function prepareDinner(root, bag, reduced, renderer, fish) {
       else play();
     },
     dispose() {
+      report(null);
       abort.abort();
       video.pause();
       video.removeAttribute('src');

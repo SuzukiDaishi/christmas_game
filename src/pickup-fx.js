@@ -6,10 +6,10 @@ const TAU = Math.PI * 2;
 
 // The shock wave expands during hit stop, when the river's clock is frozen.
 // Drive both phases from the swimmer so pause, retry and slow frames stay in sync.
-export function drawPickup(canvas, camera, player, color, tier, reduced) {
-  const scale = Math.min(1, 1280 / Math.max(innerWidth, innerHeight));
-  const w = Math.round(innerWidth * scale);
-  const h = Math.round(innerHeight * scale);
+export function drawPickup(canvas, camera, player, color, tier, reduced, pixels) {
+  const scale = Math.min(1, 1280 / Math.max(pixels.x, pixels.y));
+  const w = Math.round(pixels.x * scale);
+  const h = Math.round(pixels.y * scale);
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;

@@ -1,3 +1,15 @@
+// All death shortcuts activate these same buttons. Discard early presses
+// instead of queuing a retry, even when a frame takes longer than expected.
+export function holdDeathActions(buttons, nextFrame = requestAnimationFrame) {
+  for (const button of buttons) button.disabled = true;
+  // The first impact render can be expensive. Count from its presentation.
+  nextFrame(() => {
+    setTimeout(() => {
+      for (const button of buttons) button.disabled = false;
+    }, 1000);
+  });
+}
+
 // Keyboard braking has priority over every source of forward thrust.
 // Keep W held so releasing S immediately resumes swimming upstream.
 export function swimDirection(keys, touch, pad, player, remaining, backingUp) {

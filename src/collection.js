@@ -7,14 +7,13 @@ export const MAX_PICKUPS = slots.length;
 export const CARD_INTERVAL = 0.55;
 export const revealDuration = count => count * CARD_INTERVAL + 3.5;
 // The last beat is for the racer's platter, separate from the collectible dishes.
-export const plateTime = (index, count) => index === count
+export const plateTime = (index, count) => count > 0 && index === count
   ? Math.max(1.1, .68 + count * .18)
   : .60 + index * .18;
 
-// Registration only presents discoveries. Every pickup earns a place at dinner.
+// Every finisher is served, even if the player's platter is the only dish.
 export function afterAwards(bag, added) {
-  if (added.length) return 'unlocks';
-  return bag.length ? 'dinner' : 'home';
+  return bag.length && added.length ? 'unlocks' : 'dinner';
 }
 const reach = 1.45;
 

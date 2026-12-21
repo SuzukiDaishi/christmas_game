@@ -3,7 +3,8 @@ import './outcomes.css';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { quality, lite, raceSaveState, display, rememberInterruption } from './app.js';
 import { drawingRatio, frameBudget, mobileResolution } from './quality.js';
-import { swimDirection } from './controls.js';
+import { holdDeathActions, swimDirection } from './controls.js';
+import { afterPaint, displayProgress, prepareView } from './loading.js';
 import { watchGraphics } from './graphics-recovery.js';
 import { warmPredators } from './warmup.js';
 import { advanceEagle, flightFocus, threatenedByBird } from './eagle.js';
@@ -59,6 +60,7 @@ import { dishes } from './dishes.js';
 import { known, reveal, tint } from './museum.js';
 
 const byId = (name) => document.getElementById(name);
+const gridLoading = byId('grid-loading');
 const ui = Object.fromEntries(
   [
     'game',
@@ -206,7 +208,10 @@ function setMode(next) {
   ui.unlocks.hidden = next !== 'unlocks';
   ui.dinner.hidden = next !== 'dinner';
   ui.death.hidden = next !== 'dead';
-  if (next === 'dead') byId('death-title').focus();
+  if (next === 'dead') {
+    holdDeathActions(ui.death.querySelectorAll('button'));
+    byId('death-title').focus();
+  }
   ui.route.hidden = !playing;
   ui.view.hidden = !playing;
   ui.restart.hidden = !playing;
@@ -254,6 +259,11 @@ function readControls() {
 
 function handleRaceKey(event, restart) {
   if (ui.credits.open || !gameKeys.has(event.code) || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (!gridLoading.hidden) {
+    event.preventDefault();
+    if (movement.has(event.code) && byId('recovering').hidden) held.add(event.code);
+    return;
+  }
   if (mode !== 'playing' && !((mode === 'complete' || mode === 'dead') && event.code === 'KeyR')) return;
   if (ui.game.inert || (event.code === 'Space' && event.target instanceof HTMLButtonElement)) return;
   event.preventDefault();
@@ -263,7 +273,10 @@ function handleRaceKey(event, restart) {
     held.add(event.code);
   } else if (!event.repeat) {
     if (event.code === 'Space') player.jumpBuffer = 0.12;
-    if (event.code === 'KeyR') restart();
+    if (event.code === 'KeyR') {
+      if (mode === 'dead') byId('death-retry').click();
+      else restart();
+    }
   }
 }
 
@@ -279,6 +292,9 @@ for (const [id, key] of [
   const button = byId(id);
   button.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || mode !== 'playing') return;
+    // Gaps around the touch controls hit the river canvas. Only a real
+    // mouse press there is a dive shortcut.
+    if (id === 'river' && event.pointerType !== 'mouse') return;
     event.preventDefault();
     if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
     button.setPointerCapture(event.pointerId);
@@ -500,8 +516,8 @@ function addLights(scene, sunDirection) {
   };
 }
 
-async function loadFish(url, name, fillet = false) {
-  const gltf = await new GLTFLoader().loadAsync(url);
+async function loadFish(url, name, fillet, onProgress) {
+  const gltf = await new GLTFLoader().loadAsync(url, onProgress);
   const model = gltf.scene;
   const previewRoll = fillet ? 1.78 : 0;
   if (fillet) {
@@ -868,32 +884,41 @@ function createRenderer() {
 }
 
 const fishNames = ['秋サケ', '銀毛のサケ', '切り身'];
-async function loadWorld(scene, renderer) {
+async function loadWorld(scene, renderer, progress) {
   const { addScenery, addWater, sunDirection, assets } = lite
     ? await import('./mobile-world.js')
     : await import('./desktop-world.js');
+  progress.done('world');
   const moveSun = addLights(scene, sunDirection);
+  const fish = (name, i) => progress.model(name, notify =>
+    loadFish(assets[name], fishNames[i], i === 2, notify));
+  const predator = name => progress.model(name, notify =>
+    new GLTFLoader().loadAsync(assets[name], notify));
+  async function scenery() {
+    const world = await addScenery(scene, clock, lowQuality);
+    const panorama = await world.panorama;
+    progress.done('scenery');
+    return { ...world, panorama };
+  }
   const [{ skySubmerged, updateForest, updateRedd, panorama }, autumn, silver, fillet, grizzly, eagle, raven] = await Promise.all([
-    addScenery(scene, clock, lowQuality),
-    loadFish(assets.salmon, fishNames[0]),
-    loadFish(assets.silver, fishNames[1]),
-    loadFish(assets.fillet, fishNames[2], true),
-    new GLTFLoader().loadAsync(assets.bear),
-    new GLTFLoader().loadAsync(assets.eagle),
-    new GLTFLoader().loadAsync(assets.raven),
+    scenery(), fish('salmon', 0), fish('silver', 1), fish('fillet', 2),
+    predator('bear'), predator('eagle'), predator('raven'),
   ]);
-  const water = addWater(scene, clock, lowQuality, await panorama);
+  const water = addWater(scene, clock, lowQuality, panorama);
   const celebration = createCelebration(scene);
   const birds = createBirdViews(scene, eagle.scene, raven.scene);
   const { showBirds } = birds;
   const showBears = createBearView(scene, grizzly.scene, race.bears.length);
+  progress.done('river');
+  await afterPaint();
   if (!renderer.getContext().isContextLost()) warmPredators(renderer, scene, birds, water.spray);
   const impacts = createImpacts(scene);
+  progress.done('graphics');
   return { models: [autumn, silver, fillet], moveSun, skySubmerged, updateForest, updateRedd,
     water, celebration, showBirds, showBears, impacts };
 }
 
-export async function boot({ audio, goHome, controls }) {
+export async function boot({ audio, goHome, controls, progress, fail }) {
   controller = controls;
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(dryFog, 0.0048);
@@ -908,6 +933,7 @@ export async function boot({ audio, goHome, controls }) {
     throw error;
   }
   let interrupted = false;
+  let preparing = null;
   let limitFrames = display.steady;
   const needsLimit = frameBudget();
   let sampleResolution = lite && !limitFrames && devicePixelRatio >= 1.25 ? mobileResolution() : null;
@@ -917,8 +943,9 @@ export async function boot({ audio, goHome, controls }) {
     () => quality + ' ' + pixels.x + '×' + pixels.y + ' ×' + renderer.getPixelRatio().toFixed(2)) : null;
 
   function resize() {
-    if (interrupted || document.hidden) return;
-    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+    if (document.hidden || renderer.getContext().isContextLost()) return;
+    // The installed game can fill more than innerHeight during iOS startup.
+    const w = Math.max(1, ui.game.clientWidth), h = Math.max(1, ui.game.clientHeight);
     camera.aspect = w / h;
     camera.fov = camera.aspect < 0.83 ? 64 : 56;
     camera.updateProjectionMatrix();
@@ -933,7 +960,8 @@ export async function boot({ audio, goHome, controls }) {
     renderer.getDrawingBufferSize(pixels);
   }
 
-  const world = await loadWorld(scene, renderer);
+  const world = await loadWorld(scene, renderer, progress);
+  await afterPaint();
   if (renderer.getContext().isContextLost()) {
     rememberInterruption();
     byId('load-failed').querySelector('p').textContent =
@@ -941,7 +969,7 @@ export async function boot({ audio, goHome, controls }) {
     throw new Error('WebGL context lost during startup');
   }
   resize();
-  addEventListener('resize', resize);
+  new ResizeObserver(resize).observe(ui.game);
   const choices = world.models;
   const [autumn, silver, fillet] = choices;
   const models = { autumn, silver, fillet };
@@ -961,7 +989,7 @@ export async function boot({ audio, goHome, controls }) {
     audioTime = undefined;
   }
   function syncAudio() {
-    const paused = interrupted || document.hidden || ui.credits.open;
+    const paused = interrupted || !!preparing || document.hidden || ui.credits.open;
     sound?.pause(paused || !['playing','dead','complete','unlocks','dinner'].includes(mode));
     if (mode === 'dinner') dinner.pause(paused);
   }
@@ -996,8 +1024,35 @@ export async function boot({ audio, goHome, controls }) {
     rivals = [];
   }
 
+  function loadView(title, stages, setup, draw) {
+    if (preparing || interrupted) return;
+    clearInput();
+    ui.game.inert = true;
+    gridLoading.querySelector('h2').textContent = title;
+    gridLoading.hidden = false;
+    preparing = prepareView({
+      setup, draw, stages,
+      report: (percent, label) => displayProgress(gridLoading, percent, label),
+    });
+    syncAudio();
+  }
+
   function restart() {
+    loadView('スタート地点へ', ['サケを配置中', 'コースを描画中', 'スタート地点を表示中'],
+      setupRace, () => drawRace(0, 0, true));
+  }
+
+  function setupRace() {
     clearDinner();
+    // Sound synthesis can take time too. Keep only AudioContext creation
+    // inside the user gesture so the loading layer can paint first.
+    if (!sound && audio) {
+      try {
+        sound = new RiverAudio(audio, undefined, undefined, { lite });
+      } catch (error) {
+        console.warn('音声を開始できませんでした', error);
+      }
+    }
     sound?.reset();
     ceremonyAge = 0;
     world.impacts.reset();
@@ -1018,7 +1073,6 @@ export async function boot({ audio, goHome, controls }) {
     afterJump = boostView = 0;
     cameraReady = false;
     setView(false);
-    clearInput();
     if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
     setMode('playing');
     ui.mute.hidden = !sound;
@@ -1027,27 +1081,25 @@ export async function boot({ audio, goHome, controls }) {
   }
 
   function choose() {
+    if (preparing || interrupted) return;
     clearDinner();
     world.impacts.reset();
     if (playerModel) playerModel.fish.visible = true;
-    clearInput();
     inCut = false;
     ui.game.classList.remove('cinematic');
     removeRivals();
     setMode('intro');
-    ui.start.focus({preventScroll:true});
+    ui.start.disabled = true;
     ui.mute.hidden = true;
     sound?.reset({ immediate: true });
-    syncAudio();
-    picker.open();
+    loadView('サケを選択', ['サケを準備中', 'モデルを描画中', '選択画面を表示中'],
+      () => picker.open(), () => picker.render(0));
   }
   function startSelected() {
-    if (mode !== 'intro') return;
-    // Create a single Web Audio graph on the first user gesture. A browser
-    // without usable audio can still run the whole race.
-    if (!sound && window.AudioContext) {
+    if (mode !== 'intro' || preparing || interrupted) return;
+    if (!audio && window.AudioContext) {
       try {
-        sound = new RiverAudio(audio ?? new AudioContext(), undefined, undefined, { lite });
+        audio = new AudioContext();
       } catch (error) {
         console.warn('音声を開始できませんでした', error);
       }
@@ -1083,29 +1135,46 @@ export async function boot({ audio, goHome, controls }) {
     }
   });
   const reloadGame = byId('reload-game');
+  const recovery = byId('recovering');
   reloadGame.onclick = () => location.reload();
   function suspendGraphics(paused) {
     interrupted = paused;
     previousFrame = 0;
     clearInput();
-    ui.game.inert = paused;
+    ui.game.inert = paused || !!preparing;
     reloadGame.hidden = true;
-    byId('recovering').hidden = !paused;
+    recovery.hidden = !paused;
     syncAudio();
   }
   watchGraphics(ui.river, {
     pause() {
       rememberInterruption();
+      displayProgress(recovery, 0, '3D描画の復旧を待っています。復旧すると自動で再開します。');
       suspendGraphics(true);
     },
     restore() {
       if (renderer.getContext().isContextLost()) throw new Error('WebGL context still lost');
+      displayProgress(recovery, 50, '描画設定を復元中');
       sampleResolution = null;
       limitFrames = true;
       qualityLimit = 1;
       renderer.shadowMap.needsUpdate = !lowQuality;
-      suspendGraphics(false);
-      resize();
+      preparing?.restore();
+      reloadGame.hidden = true;
+      // Keep the game paused until the restored drawing buffer is ready.
+      requestAnimationFrame(() => {
+        if (renderer.getContext().isContextLost()) return;
+        try {
+          resize();
+          displayProgress(recovery, 100, '描画設定の復元が完了しました');
+          requestAnimationFrame(() => {
+            if (!renderer.getContext().isContextLost()) suspendGraphics(false);
+          });
+        } catch (error) {
+          console.warn('3D描画を復旧できませんでした', error);
+          reloadGame.hidden = false;
+        }
+      });
     },
     offerReload() {
       reloadGame.hidden = false;
@@ -1117,6 +1186,26 @@ export async function boot({ audio, goHome, controls }) {
     if (document.hidden || interrupted) {
       previousFrame = 0;
       return;
+    }
+    if (preparing) {
+      previousFrame = 0;
+      try {
+        if (!preparing.step(renderer.getContext())) return;
+      } catch (error) {
+        preparing = null;
+        gridLoading.hidden = true;
+        ui.game.inert = false;
+        fail(error);
+        return;
+      }
+      preparing = null;
+      gridLoading.hidden = true;
+      ui.game.inert = false;
+      if (mode === 'intro') {
+        ui.start.disabled = false;
+        ui.start.focus({preventScroll:true});
+      }
+      syncAudio();
     }
     const frameMs = previousFrame ? now - previousFrame : 0;
     if (limitFrames && previousFrame && frameMs < 1000 / 30 - 2) return;
@@ -1208,6 +1297,10 @@ export async function boot({ audio, goHome, controls }) {
       }
       if (race.eagle.phase === 'leave') advanceEagle(race.eagle, race, elapsed);
     }
+    drawRace(elapsed, dt, paused);
+  }
+
+  function drawRace(elapsed, dt, paused) {
     clock.value += elapsed;
     const { showBears, showBirds, celebration, impacts, skySubmerged, updateForest, updateRedd, water, moveSun } = world;
     showBears(race.bears, clock.value, elapsed, splash, lite ? player.s : undefined);
@@ -1229,7 +1322,7 @@ export async function boot({ audio, goHome, controls }) {
     pickupFlare.hidden = race.phase !== 'racing' || !(player.foodStop || player.foodBoost);
     if (!pickupFlare.hidden) {
       const { tier } = race.bag.at(-1);
-      drawPickup(pickupFlare, camera, player, tint[tier], tier, reducedMotion.matches);
+      drawPickup(pickupFlare, camera, player, tint[tier], tier, reducedMotion.matches, pixels);
     }
     const currentlyWet = camera.position.y < waterLevel(-camera.position.z) - 0.022;
     submersion = inCut ? 0 : smooth(submersion, currentlyWet ? 1 : 0, 10.5, dt);
@@ -1264,10 +1357,8 @@ export async function boot({ audio, goHome, controls }) {
       title.replaceChildren(target, gap < .01 ? 'あと一歩' : 'あと' + gap.toFixed(2) + '秒');
     }
     added = bankDishes(race,known);
-    if (race.bag.length) {
-      dinner = prepareDinner(ui.dinner, race.bag, reducedMotion.matches, renderer, playerModel.fish);
-      sound?.prepareDinner();
-    }
+    dinner = prepareDinner(ui.dinner, race.bag, reducedMotion.matches, renderer, playerModel.fish);
+    sound?.prepareDinner();
     sound?.prepareAlbum(added.length);
     ceremonyAge = 0;
     const list = byId('standings');
@@ -1290,7 +1381,7 @@ export async function boot({ audio, goHome, controls }) {
       }
       list.append(li);
     });
-    ui.continue.textContent = added.length ? '図鑑に登録　→' : dinner ? '次へ　→' : 'ホームへ　→';
+    ui.continue.textContent = added.length ? '図鑑に登録　→' : '次へ　→';
     setMode('complete');
   }
   function advanceCeremony() {
@@ -1298,7 +1389,6 @@ export async function boot({ audio, goHome, controls }) {
     const next = afterAwards(race.bag, added);
     if (next === 'dinner') return serveDinner();
     sound?.reset({ immediate: true });
-    if (next === 'home') return goHome();
     ceremonyAge = 0;
     setMode('unlocks');
     reveal(added,race.storageError);
@@ -1321,8 +1411,6 @@ export async function boot({ audio, goHome, controls }) {
     previousFrame = 0;
     if (!document.hidden) resize();
   });
-  ui.start.querySelector('span').textContent = 'スタート地点へ';
-  ui.start.disabled = false;
   return {
     jump() { if (mode === 'playing') player.jumpBuffer = .12; },
     menu(next) {

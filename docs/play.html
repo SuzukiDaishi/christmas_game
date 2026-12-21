@@ -15,8 +15,8 @@
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" sizes="any">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <title>石狩川</title>
-  <script type="module" crossorigin src="./assets/index-BWA13yqD.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-D-yxoCBR.css">
+  <script type="module" crossorigin src="./assets/index-BgHxVLZV.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cawved9e.css">
 </head>
 <body>
   <main id="game" data-mode="title">
@@ -26,9 +26,17 @@
     <section id="lobby" aria-labelledby="game-title">
       <div class="lobby-content">
         <h1 id="game-title">石狩川</h1>
-        <button id="enter" class="cta" lang="en">Touch to Start <span>↗</span></button>
+        <div id="title-loading" class="load-meter" role="status">
+          <span>タイトルを準備中</span>
+          <div class="load-track"><progress value="0" max="100" aria-label="タイトルの準備"></progress></div>
+          <strong aria-hidden="true">0%</strong>
+        </div>
+        <button id="enter" class="cta" lang="en" hidden>Touch to Start <span>↗</span></button>
         <div id="loading" role="status" hidden>
-          <div class="loading-line"></div>
+          <div class="load-meter">
+            <div class="load-track"><progress value="0" max="100" aria-label="ゲームの読み込み"></progress></div>
+            <strong aria-hidden="true">0%</strong>
+          </div>
           <small>LOADING　／　サケの雑学</small><p id="trivia"></p>
         </div>
         <nav id="home" aria-label="ホーム" hidden>
@@ -74,7 +82,7 @@
       <div class="toolbar">
         <button id="open-app" class="glass" aria-haspopup="dialog" hidden>
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
-          アプリ
+          アプリ<span id="app-percent" hidden></span>
         </button>
         <button class="glass" id="back-home" data-home hidden>← ホーム</button>
         <button class="glass" id="mute" title="音楽と効果音をミュート (M)" aria-label="音楽と効果音をミュート" aria-pressed="false" aria-keyshortcuts="M" hidden>
@@ -121,7 +129,7 @@
         <div class="selection-tools">
           <div class="rotate-hint">
             <svg viewBox="0 0 32 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 14C5 13 2 11 2 8c0-7 28-7 28 0 0 3-5 6-13 6m5-4-5 4 5 3"/></svg>
-            <span id="selection-hint" role="status">読み込み中</span>
+            <span id="selection-hint" role="status">ドラッグで回転</span>
           </div>
           <button id="hat-toggle" type="button" role="switch" aria-checked="false" aria-label="サンタ帽" hidden>
             <svg viewBox="0 0 32 28" aria-hidden="true">
@@ -142,7 +150,7 @@
           <div><small>北海道・石狩川　／　9月の朝</small><strong>旭橋から石狩岳の源流へ</strong></div>
         </div>
         <button class="primary" id="start" disabled>
-          <span>読み込み中</span>
+          <span>スタート地点へ</span>
           <svg viewBox="0 0 26 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.7"><path d="m3 3 8 8-8 8m10-16 8 8-8 8"/></svg>
         </button>
       </div>
@@ -260,9 +268,39 @@
       <form method="dialog"><button class="glass">閉じる</button></form>
     </dialog>
   </main>
+  <section id="grid-loading" aria-labelledby="view-title" hidden>
+    <div class="grid-loading-content">
+      <h2 id="view-title">スタート地点へ</h2>
+      <div class="load-meter">
+        <div class="load-track"><progress value="0" max="100" aria-labelledby="view-title"></progress></div>
+        <strong aria-hidden="true">0%</strong>
+      </div>
+      <span data-stage role="status"></span>
+    </div>
+  </section>
   <div id="recovering" hidden>
-    <p role="status">3D描画の復旧を待っています。復旧すると自動で再開します。</p>
+    <p data-stage role="status"></p>
+    <div class="load-meter">
+      <div class="load-track"><progress value="0" max="100" aria-label="3D描画の復旧"></progress></div>
+      <strong aria-hidden="true">0%</strong>
+    </div>
     <button id="reload-game" class="primary" hidden>再読み込みして最初からやり直す</button>
   </div>
+  <script>
+    // The document and the application module can finish far apart on a slow connection.
+    document.addEventListener('readystatechange', () => {
+      const title = document.getElementById('title-loading');
+      title.querySelector('progress').value = 50;
+      title.querySelector('strong').textContent = '50%';
+    }, {once:true});
+    // If the entry script itself failed, its normal retry handler is unavailable.
+    window.addEventListener('load', () => {
+      const title = document.getElementById('title-loading');
+      if (title.hidden) return;
+      title.hidden = true;
+      document.getElementById('load-failed').hidden = false;
+      document.getElementById('reload').onclick = () => location.reload();
+    }, {once:true});
+  </script>
 </body>
 </html>

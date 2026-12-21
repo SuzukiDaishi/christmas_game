@@ -1,5 +1,6 @@
 import { dishes } from './dishes.js';
 import { CARD_INTERVAL, tiers, loadCollection } from './collection.js';
+import { batchProgress, inlineProgress } from './loading.js';
 
 const el = id => document.getElementById(id);
 export const known = loadCollection(dishes);
@@ -9,10 +10,12 @@ const count = () => known.size + ' / ' + dishes.length;
 
 // Use one photo for the in-river sprite, album, and award reveal. Create
 // the 2D cutout on demand so opening the game never decodes 108 originals.
-export async function drawDish(canvas, dish, { plate = false } = {}) {
+export async function drawDish(canvas, dish, { plate = false, onLoad } = {}) {
   const img = new Image();
+  if (onLoad) img.onload = onLoad;
   img.src = directory + dish.id + '.jpg';
   await img.decode();
+  img.onload = null;
   const ctx = canvas.getContext('2d');
   const w = img.naturalWidth / 100, h = img.naturalHeight / 100;
   const pts = dish.frame.map((v,i) => v * (i % 2 ? h : w));
@@ -53,18 +56,23 @@ export async function drawDish(canvas, dish, { plate = false } = {}) {
   ctx.restore();
 }
 
+const albumPhotos = batchProgress(inlineProgress(el('album'), '料理写真を読み込み中'));
+const rewardPhotos = batchProgress(inlineProgress(el('unlocks'), '料理写真を読み込み中'));
 const lazy = new IntersectionObserver(entries => {
   for (const {target, isIntersecting} of entries) if (isIntersecting) {
     lazy.unobserve(target);
-    drawDish(target, dishes[target.dataset.index]).catch(console.error);
+    const track = target.closest('#album') ? albumPhotos : rewardPhotos;
+    track(drawDish(target, dishes[target.dataset.index])).catch(() => {
+      target.replaceWith('写真を読み込めませんでした');
+    });
   }
 }, {rootMargin:'140px'});
 
-function photo(dish, size = 256) {
+function photo(dish, detail = false) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
+  canvas.width = canvas.height = detail ? 512 : 256;
   canvas.dataset.index = dishes.indexOf(dish);
-  lazy.observe(canvas);
+  if (!detail) lazy.observe(canvas);
   return canvas;
 }
 
@@ -73,7 +81,15 @@ function showDish(dish) {
   const node = el('detail');
   node.style.setProperty('--tier', tint[dish.tier]);
   node.classList.toggle('locked', !found);
-  el('dish-art').replaceChildren(photo(dish,512));
+  const art = el('dish-art');
+  const canvas = photo(dish, true);
+  art.replaceChildren(canvas);
+  const report = inlineProgress(art, '写真を読み込み中');
+  report(0);
+  drawDish(canvas, dish, {onLoad: () => report(50)}).then(() => report(100), () => {
+    report(null);
+    canvas.replaceWith('写真を読み込めませんでした');
+  });
   el('dish-id').textContent = 'No. ' + dish.number + '　' + tiers[dish.tier];
   el('dish-name').textContent = found ? dish.name : '未発見の料理';
   el('dish-description').textContent = found ? dish.description : '川で拾い、完走すると図鑑に登録されます。';
@@ -141,6 +157,14 @@ export function reveal(added, failed) {
 }
 
 let credits;
+const creditsProgress = inlineProgress(el('photo-sources'), '出典を読み込み中');
+async function loadCredits() {
+  creditsProgress(0);
+  const response = await fetch(directory+'credits.json');
+  if (!response.ok) throw new Error('Credits unavailable');
+  creditsProgress(50);
+  return response.json();
+}
 async function showCredits(dish) {
   if (!el('credits').open) el('credits').showModal();
   const details = el('photo-sources');
@@ -148,7 +172,10 @@ async function showCredits(dish) {
   details.open = !!dish;
   el('credits').scrollTop = 0;
   try {
-    credits ??= fetch(directory+'credits.json').then(res=>res.json());
+    if (!credits) {
+      list.replaceChildren();
+      credits = loadCredits();
+    }
     const data = await credits;
     if (!list.childElementCount) for (const food of dishes) {
       const info = data[food.id];
@@ -163,8 +190,10 @@ async function showCredits(dish) {
       if (info.artistSite) li.append(' · ',link(info.artistSite,'DelishPlan'));
       list.append(li);
     }
+    creditsProgress(100);
     if (dish) list.children[dishes.indexOf(dish)].scrollIntoView({block:'center'});
   } catch {
+    creditsProgress(null);
     credits = null;
     list.textContent = '出典の読み込みに失敗しました。もう一度開いてください。';
   }

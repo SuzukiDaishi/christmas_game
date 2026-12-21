@@ -1,8 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { drawingRatio } from '../src/quality.js';
-import { swimDirection } from '../src/controls.js';
+import { holdDeathActions, swimDirection } from '../src/controls.js';
 import { advanceFrame, FALL, makePlayer, nextFall, riverCenter } from '../src/route.js';
+
+test('YOU DIED holds retry, selection and home for one second on every death', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const buttons = [{}, {}, {}];
+  for (let i = 0; i < 2; i++) {
+    let present;
+    holdDeathActions(buttons, callback => { present = callback; });
+    assert.ok(buttons.every(b => b.disabled));
+    t.mock.timers.tick(120);
+    present();
+    t.mock.timers.tick(999);
+    assert.ok(buttons.every(b => b.disabled));
+    t.mock.timers.tick(1);
+    assert.ok(buttons.every(b => !b.disabled));
+  }
+});
 
 function size(w, h, dpr, limit = 1.35) {
   const ratio = drawingRatio(w, h, dpr, limit);
