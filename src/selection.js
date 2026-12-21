@@ -1,7 +1,13 @@
 import * as THREE from 'three';
+import { createSantaHat, fitHat, hatPreference } from './santa-hat.js';
 
 // The same model moves between the preview turntable and the river.
-export function createSelection(renderer, models, lite = false) {
+export function createSelection(renderer, roster, spines, lite = false) {
+  const models = Object.values(roster);
+  const kinds = Object.keys(roster);
+  const hats = kinds.map(kind => hatPreference(kind));
+  const toggle = document.getElementById('hat-toggle');
+  let hat;
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-0.76, 0.76, 0.323, -0.323, 0.1, 10);
   camera.position.z = 4;
@@ -67,11 +73,28 @@ export function createSelection(renderer, models, lite = false) {
   }
   new ResizeObserver(layout).observe(stage);
 
+  function showHat() {
+    const pref = hats[index];
+    toggle.hidden = !pref.unlocked;
+    toggle.setAttribute('aria-checked', String(pref.enabled));
+    toggle.querySelector('strong').textContent = pref.enabled ? 'ON' : 'OFF';
+    hat?.removeFromParent();
+    if (pref.enabled) {
+      hat ??= createSantaHat();
+      fitHat(hat, kinds[index], false);
+      spines.get(models[index]).headMount().add(hat);
+    }
+  }
+  toggle.addEventListener('click', () => {
+    hats[index].toggle();
+    showHat();
+  });
   function select(next) {
     pivot.clear();
     index = (next + models.length) % models.length;
     const fish = models[index];
     mount(fish);
+    showHat();
     yaw = tilt = 0;
     transition = reducedMotion.matches ? 0 : 1;
     drag = null;
@@ -97,6 +120,7 @@ export function createSelection(renderer, models, lite = false) {
   });
 
   return {
+    get wearingHat() { return !!hat?.parent; },
     open() {
       select(index);
       layout();
@@ -108,7 +132,12 @@ export function createSelection(renderer, models, lite = false) {
     take() {
       const selected = models[index];
       selected.rotation.set(0, 0, 0);
+      if (hat?.parent) fitHat(hat, kinds[index], true);
       return selected;
+    },
+    finish(player, standings) {
+      if (hat?.parent) fitHat(hat, kinds[index], false);
+      return hats[index].award(player, standings);
     },
     render(dt) {
       if (!reducedMotion.matches) time += dt;
@@ -118,9 +147,9 @@ export function createSelection(renderer, models, lite = false) {
       const baseTilt = models[index].userData.fillet ? .28 : 0.05;
       const pitch = baseTilt + tilt + 0.025 * Math.sin(time * 1.12);
       pivot.rotation.set(pitch, angle, 0.038, 'ZXY');
-      pivot.position.y = 0.012 * Math.sin(time * 1.37);
+      pivot.position.y = 0.012 * Math.sin(time * 1.37) - (hat?.parent ? .055 : 0);
       // Allow enough headroom for the nose and tail when tilted end-on.
-      const projectedHeight = .32 + .92 * Math.abs(Math.cos(angle) * Math.sin(pitch));
+      const projectedHeight = (hat?.parent ? .49 : .32) + .92 * Math.abs(Math.cos(angle) * Math.sin(pitch));
       pivot.scale.setScalar((1 - 0.12 * transition) * Math.min(1, heightLimit / projectedHeight));
       renderer.render(scene, camera);
     },

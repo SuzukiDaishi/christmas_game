@@ -34,11 +34,12 @@ function playerPlatter(renderer, fish) {
   platter.className = 'feast-platter';
   const canvas = document.createElement('canvas');
   canvas.width = 1000;
-  canvas.height = 400;
+  canvas.height = fish.getObjectByName('santa-hat') ? 580 : 400;
   canvas.setAttribute('role','img');
   canvas.setAttribute('aria-label', '大皿に盛られたあなたの' + fish.name);
   const scene = new Scene();
-  const camera = new OrthographicCamera(-.7, .7, .28, -.28, .1, 10);
+  const halfHeight = .7 * canvas.height / canvas.width;
+  const camera = new OrthographicCamera(-.7, .7, halfHeight, -halfHeight, .1, 10);
   const pivot = new Group();
   // Keep the entire fish above the swim shader's waterline.
   camera.position.set(0, 1, 4);

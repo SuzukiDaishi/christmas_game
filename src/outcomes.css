@@ -11,6 +11,7 @@
   display:flex;
   align-items:center;
   gap:1em;
+  word-break:keep-all;
 }
 #game[data-result] .result-label::before {
   content:"";

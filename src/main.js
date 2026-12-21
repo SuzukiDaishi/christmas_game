@@ -460,14 +460,15 @@ function updateHud() {
   ui.message.hidden = !text;
 }
 
-function updateTags(camera) {
+function updateTags(camera, wearingHat) {
   const showing = mode === 'playing' && race.time < 1.5 && !underwaterView;
   ui['swimmer-tags'].hidden = !showing;
   if (!showing) return;
   ui['swimmer-tags'].style.opacity = Math.min(1, (1.5 - race.time) * 2);
   camera.updateMatrixWorld();
   race.racers.forEach((racer, i) => {
-    point.set(racer.x, waterLevel(racer.s) + 0.255, -racer.s - 0.38).project(camera);
+    const lift = racer === player && wearingHat ? .43 : .255;
+    point.set(racer.x, waterLevel(racer.s) + lift, -racer.s - 0.38).project(camera);
     tags[i].style.left = (1 + point.x) * 50 + '%';
     tags[i].style.top = (1 - point.y) * 50 + '%';
   });
@@ -597,7 +598,9 @@ function bindSwimShader(fish, brightness) {
 }
 
 function makeOpponent(source, index) {
-  const fish = source.clone();
+  // Only the body is shared with the CPU. Accessories belong to the player.
+  const fish = source.clone(false);
+  fish.add(source.children[0].clone());
   const phase = { value: 1.9 * (index + 1) };
   fish.traverse((mesh) => {
     if (!mesh.isMesh) return;
@@ -942,7 +945,7 @@ export async function boot({ audio, goHome, controls }) {
   const choices = world.models;
   const [autumn, silver, fillet] = choices;
   const models = { autumn, silver, fillet };
-  const picker = createSelection(renderer, choices, lite);
+  const picker = createSelection(renderer, models, spines, lite);
   let playerModel;
   let rivals = [];
   let submersion = 0;
@@ -1221,7 +1224,7 @@ export async function boot({ audio, goHome, controls }) {
       impacts.update(player, playerModel.fish, elapsed);
       rivals.forEach((rival, i) => impacts.update(race.opponents[i], rival.fish, elapsed));
       updateCamera(camera, player.foodStop ? 0 : dt);
-      updateTags(camera);
+      updateTags(camera, picker.wearingHat);
     }
     pickupFlare.hidden = race.phase !== 'racing' || !(player.foodStop || player.foodBoost);
     if (!pickupFlare.hidden) {
@@ -1249,6 +1252,8 @@ export async function boot({ audio, goHome, controls }) {
   function showAwards() {
     const results = finishStandings(race);
     const place = results.indexOf(player);
+    const earnedHat = picker.finish(player, results);
+    byId('result-label').textContent = earnedHat ? 'サンタ帽を獲得！ 次回から着用できます' : 'RACE RESULT';
     const title = ui['finish-title'];
     if (place < 3) {
       title.textContent = ['優勝','準優勝','3位入賞'][place];

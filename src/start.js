@@ -118,7 +118,10 @@ function accept() {
     return;
   }
   if (mode()==='playing') { game.jump(); return; }
-  if (mode()==='intro') { el('start').click(); return; }
+  if (mode()==='intro') {
+    (document.activeElement === el('hat-toggle') ? el('hat-toggle') : el('start')).click();
+    return;
+  }
   if (mode()==='title' && !document.activeElement.matches('button')) { enter(); return; }
   if (mode()==='dead' && !document.activeElement.matches('button')) {el('death-retry').click();return;}
   if (document.activeElement.matches('button,summary,a')) document.activeElement.click();

@@ -15,8 +15,8 @@
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" sizes="any">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <title>石狩川</title>
-  <script type="module" crossorigin src="./assets/index-Bt0CXgCY.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Cn0YGTiw.css">
+  <script type="module" crossorigin src="./assets/index-BWA13yqD.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D-yxoCBR.css">
 </head>
 <body>
   <main id="game" data-mode="title">
@@ -118,9 +118,18 @@
         </button>
       </div>
       <div class="selection-controls">
-        <div class="rotate-hint">
-          <svg viewBox="0 0 32 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 14C5 13 2 11 2 8c0-7 28-7 28 0 0 3-5 6-13 6m5-4-5 4 5 3"/></svg>
-          <span id="selection-hint" role="status">読み込み中</span>
+        <div class="selection-tools">
+          <div class="rotate-hint">
+            <svg viewBox="0 0 32 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 14C5 13 2 11 2 8c0-7 28-7 28 0 0 3-5 6-13 6m5-4-5 4 5 3"/></svg>
+            <span id="selection-hint" role="status">読み込み中</span>
+          </div>
+          <button id="hat-toggle" type="button" role="switch" aria-checked="false" aria-label="サンタ帽" hidden>
+            <svg viewBox="0 0 32 28" aria-hidden="true">
+              <path fill="#ed3545" d="M3 19C6 8 10 2 17 2c6 0 10 6 11 12l-5 1-5-6 5 11Z"/>
+              <g fill="#fff9ed"><circle cx="27" cy="15" r="3.6"/><rect x="1" y="17" width="24" height="8" rx="3.5" transform="rotate(5 13 21)"/></g>
+            </svg>
+            サンタ帽<strong aria-hidden="true">OFF</strong>
+          </button>
         </div>
         <div id="lineup" role="group" aria-label="サケの種類"></div>
         <p class="error-text" id="load-error" role="alert" hidden></p>
@@ -172,7 +181,7 @@
     </div>
 
     <section class="finish" id="finish" aria-labelledby="finish-title" hidden>
-      <div class="result-label">RACE RESULT</div>
+      <div class="result-label" id="result-label" role="status">RACE RESULT</div>
       <h2 id="finish-title" tabindex="-1">命をつなぐ</h2>
       <p id="result-time"></p>
       <ol id="standings"></ol>

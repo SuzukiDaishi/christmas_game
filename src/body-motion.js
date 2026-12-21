@@ -1,4 +1,4 @@
-import { Box3, MathUtils, Vector3, Vector4 } from 'three';
+import { Box3, Group, MathUtils, Vector3, Vector4 } from 'three';
 
 const SEGMENTS = 24;
 const { smoothstep, lerp, clamp } = MathUtils;
@@ -53,6 +53,15 @@ export function createSpine(fish) {
   const sprayLight = { value: 0 };
   const muscles = new Vector4();
   const shift = new Vector3(), side = new Vector3(), vertical = new Vector3();
+  let head;
+  function alignHead() {
+    // Use the same moving cross section as the shader, one sixth of the
+    // body length behind the nose. The mount's children use body lengths.
+    const i = SEGMENTS / 6;
+    head.matrix.makeBasis(across[i], up[i], direction[i]).scale(shift.setScalar(length));
+    head.matrix.setPosition(shift.copy(center[i]).add(model.position));
+    head.matrixWorldNeedsUpdate = true;
+  }
 
   function bend(phase, strength, jumpAge = 0, leaping = false, pose = {}) {
     const { turn = 0, arch = 0, roll = 0, load = 0, beat = phase, recoil = 0 } = pose;
@@ -109,6 +118,7 @@ export function createSpine(fish) {
       }
       center[i].add(shift);
     }
+    if (head?.children.length) alignHead();
   }
 
   // Pick the actual trailing edge from the model. The two lobes of the
@@ -134,6 +144,15 @@ export function createSpine(fish) {
   bend(0, 0.01);
   return {
     bend,
+    headMount() {
+      if (!head) {
+        head = new Group();
+        head.matrixAutoUpdate = false;
+        fish.add(head);
+      }
+      alignHead();
+      return head;
+    },
     bind(shader) {
       shader.uniforms.spineCenter = { value: center };
       shader.uniforms.spineAcross = { value: across };
