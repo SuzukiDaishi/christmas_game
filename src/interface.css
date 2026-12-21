@@ -30,7 +30,7 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   text-shadow:0 3px 24px #031b1c80;
   animation:arrive .7s ease-out;
 }
-#home,#loading,#enter,#title-loading,#load-failed {margin-top:clamp(2rem,8vh,5rem);animation:arrive .5s ease-out;}
+#home,#loading,#title-start,#title-loading,#load-failed {margin-top:clamp(2rem,8vh,5rem);animation:arrive .5s ease-out;}
 #title-loading {max-width:24rem;height:3.7rem;margin-bottom:0;text-shadow:0 2px 6px #00151f;animation:show-grid-loader .12s .18s both;}
 #home {display:flex;gap:.8rem;flex-wrap:wrap;}
 #lobby button {
@@ -39,7 +39,12 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
 }
 .cta {background:var(--peach);color:#082129;box-shadow:0 7px 32px #06171338;}
 #lobby .cta:hover {background:#ffb8a1;transform:translateY(-2px);}
-#enter {min-width:min(100%,16.75rem);}
+#title-start {position:relative;width:min(100%,16.75rem);}
+#enter {width:100%;}
+#start-notice {
+  display:block;position:absolute;top:100%;width:100%;margin-top:.75rem;text-align:center;
+  font-size:.875rem;font-weight:600;letter-spacing:.035em;text-shadow:0 1px 3px #02181f,0 1px 8px #02181f;
+}
 #play {min-width:10.3rem;}
 #lobby .cta span {font-size:1.45rem;font-weight:500;}
 #lobby #items {background:#0c2830c9;border:1px solid #f1ffff57;backdrop-filter:blur(10px);gap:1.05em;}
@@ -121,11 +126,11 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   }
   .lobby-content {top:auto;bottom:max(11.5%,calc(env(safe-area-inset-bottom) + 2.4rem));left:7%;width:86%;transform:none;}
   #game-title {font-size:min(24vw,12.5vh);text-align:center;margin:0;padding-left:.07em;}
-  #home,#enter,#title-loading,#loading,#load-failed {margin-top:4.5vh;}
+  #home,#title-start,#title-loading,#loading,#load-failed {margin-top:4.5vh;}
   #grid-loading {background-image:linear-gradient(#021f28cd,#031d24f2),url('./ishikari-still-tall.webp');}
   #loading .load-meter {margin-bottom:.25rem;}
   #loading p {line-height:1.5;margin-top:.25rem;text-wrap:pretty;}
-  #enter {width:100%;}
+  #title-start {width:100%;}
   #home {gap:3vw}
   #home button {min-width:0;flex:1;padding-inline:.9rem;font-size:1.065rem;gap:.4rem!important;}
   #game:is([data-mode=title],[data-mode=home]) .hud {top:max(3%,env(safe-area-inset-top));}
@@ -133,7 +138,7 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
 @media (max-aspect-ratio:1/1) and (max-height:700px) {
   .lobby-content {bottom:max(7%,calc(env(safe-area-inset-bottom) + 2.8rem));}
   #game-title {font-size:min(22vw,11vh);}
-  #home,#enter,#title-loading,#loading,#load-failed {margin-top:3vh;}
+  #home,#title-start,#title-loading,#loading,#load-failed {margin-top:3vh;}
   #loading p {font-size:.86rem;}
 }
 @media (min-aspect-ratio:2/3) and (max-aspect-ratio:1/1) and (min-width:560px) {
@@ -143,7 +148,8 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   }
   .lobby-content {display:flex;align-items:center;justify-content:space-between;bottom:max(4.5%,env(safe-area-inset-bottom));}
   #game-title {font-size:9vw;}
-  #home,#enter,#title-loading,#loading,#load-failed {margin:0;width:56%;}
+  #home,#title-start,#title-loading,#loading,#load-failed {margin:0;width:56%;}
+  #start-notice {position:static;}
   #home {gap:1.5vw;}
 }
 #album,#unlocks {position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;background:radial-gradient(ellipse at 60% 0,#14495a,transparent 75%),#061d27;}
@@ -256,7 +262,6 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   #game[data-mode=intro] .toolbar {max-width:none;}
   #game[data-mode=intro] #credits-button {display:none;}
   .death-actions {flex-wrap:wrap;justify-content:center;gap:.55rem;}
-  .death-actions kbd {display:none;}
 }
 #standings {list-style:none;padding:0;margin:0 0 1.2rem;}
 #standings li {display:grid;grid-template-columns:1.5em 4.6em 1fr 5.5em;padding:.57rem .55rem;background:#04222cbd;border-bottom:1px solid #e5f5fa25;text-align:left;font-size:clamp(.77rem,1.4vw,1rem);align-items:center;}

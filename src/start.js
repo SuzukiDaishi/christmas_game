@@ -19,7 +19,7 @@ function navigate(next) {
   if (game) game.menu(next);
   else el('game').dataset.mode = next;
   el('lobby').hidden = !['home','title','loading','error'].includes(next);
-  el('enter').hidden = next !== 'title';
+  el('title-start').hidden = next !== 'title';
   el('home').hidden = next !== 'home';
   el('loading').hidden = next !== 'loading';
   el('album').hidden = next !== 'album';
@@ -69,7 +69,7 @@ el('play').onclick=()=>navigate('intro');
 document.querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>navigate('home'));
 displayProgress(el('title-loading'), 100);
 el('title-loading').hidden=true;
-el('enter').hidden=false;
+el('title-start').hidden=false;
 el('enter').focus({preventScroll:true});
 
 function modal() { return document.querySelector('dialog[open]#credits, #app-info[open]') ?? document.querySelector('dialog[open]'); }

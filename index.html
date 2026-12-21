@@ -29,7 +29,10 @@
           <div class="load-track"><progress value="0" max="100" aria-label="タイトルの準備"></progress></div>
           <strong aria-hidden="true">0%</strong>
         </div>
-        <button id="enter" class="cta" lang="en" hidden>Touch to Start <span>↗</span></button>
+        <div id="title-start" hidden>
+          <button id="enter" class="cta" lang="en" aria-describedby="start-notice">Touch to Start <span>↗</span></button>
+          <small id="start-notice">※ 過激な表現がありマス</small>
+        </div>
         <div id="loading" role="status" hidden>
           <div class="load-meter">
             <div class="load-track"><progress value="0" max="100" aria-label="ゲームの読み込み"></progress></div>
@@ -207,7 +210,7 @@
     <section class="death" id="death" hidden aria-labelledby="death-title">
       <h2 id="death-title" tabindex="-1">YOU DIED</h2>
       <div class="death-actions">
-        <button class="glass" id="death-retry">再レース <kbd>R</kbd></button>
+        <button class="glass" id="death-retry">再レース</button>
         <button class="glass" id="death-choose">サケを選び直す</button>
         <button class="glass" data-home>ホームへ</button>
       </div>

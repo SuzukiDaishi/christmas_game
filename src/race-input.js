@@ -14,7 +14,6 @@ const movement = new Set([
   'ShiftRight',
   'KeyE',
 ]);
-const gameKeys = new Set([...movement, 'Space', 'KeyR']);
 
 // Event handlers outlive each race. Resolve the active player at the time of the input.
 export function createRaceInput(ui, { getMode, getPlayer, mobile }) {
@@ -67,28 +66,24 @@ export function createRaceInput(ui, { getMode, getPlayer, mobile }) {
     };
   }
 
-  function handleKey(event, restart) {
-    if (ui.credits.open || !gameKeys.has(event.code) || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.code === 'KeyR' && event.shiftKey) return;
+  function handleKey(event) {
+    if (ui.credits.open || event.ctrlKey || event.altKey || event.metaKey) return;
+    const moving = movement.has(event.code);
+    if (!moving && event.code !== 'Space') return;
     if (!ui['grid-loading'].hidden) {
       event.preventDefault();
-      if (movement.has(event.code) && ui.recovering.hidden) held.add(event.code);
+      if (moving && ui.recovering.hidden) held.add(event.code);
       return;
     }
-    const mode = getMode();
-    if (mode !== 'playing' && !((mode === 'complete' || mode === 'dead') && event.code === 'KeyR')) return;
+    if (getMode() !== 'playing') return;
     if (ui.game.inert || (event.code === 'Space' && event.target instanceof HTMLButtonElement)) return;
     event.preventDefault();
-    if (movement.has(event.code)) {
+    if (moving) {
       // Once steering resumes, Space should jump even after clicking restart.
       if (event.target instanceof HTMLButtonElement) event.target.blur();
       held.add(event.code);
     } else if (!event.repeat) {
-      if (event.code === 'Space') getPlayer().jumpBuffer = 0.12;
-      if (event.code === 'KeyR') {
-        if (mode === 'dead') ui['death-retry'].click();
-        else restart();
-      }
+      getPlayer().jumpBuffer = 0.12;
     }
   }
 

@@ -482,7 +482,7 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
   });
   ui['death-retry'].addEventListener('click', restart);
   byId('death-choose').addEventListener('click', choose);
-  addEventListener('keydown', (event) => input.handleKey(event, restart));
+  addEventListener('keydown', input.handleKey);
   ui.choose.addEventListener('click', choose);
 
   ui.start.addEventListener('click', startSelected);

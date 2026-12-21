@@ -56,7 +56,6 @@ document.addEventListener('keydown', event => {
 });
 
 // Let the browser ask once for both keyboard and toolbar reloads.
-// In-game actions such as R to retry never unload the page.
 window.addEventListener('beforeunload', event => {
   event.preventDefault();
   event.returnValue = true;
