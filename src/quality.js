@@ -5,22 +5,53 @@ export function resolveQuality(value, coarse) {
   return coarse ? 'mobile' : 'high';
 }
 
-// A one-way fallback avoids reallocating the WebGL buffer at every bend.
+// Missing hints are normal on iOS. Never classify a device as slow solely
+// because of its screen size or a missing memory / CPU estimate.
+export function displayProfile({ requested, view, coarse, handheld, memory, cores, saveData, recent }) {
+  const constrained = (memory > 0 && memory <= 2) || (cores > 0 && cores <= 2);
+  const automatic = !['low', 'high', 'mobile'].includes(requested);
+  const canvas = view === '2d' || (automatic && recent === '2d');
+  const quality = canvas ? 'mobile' : resolveQuality(requested,
+    coarse || handheld || constrained || saveData || recent === 'safe');
+  return { quality, canvas, steady: quality === 'mobile' && (canvas || constrained || recent === 'safe') };
+}
+
+// Judge the real race, including countdown frames. Do not penalize a single
+// long frame or keep switching the frame budget in the middle of a jump.
+export function frameBudget() {
+  let elapsed = 0, frames = 0, late = 0;
+  return ms => {
+    if (ms <= 0) {
+      elapsed = frames = late = 0;
+      return false;
+    }
+    elapsed += ms;
+    frames++;
+    if (ms > 45) late++;
+    if (elapsed < 2000) return false;
+    const steady = frames * 1000 < 38 * elapsed || (late >= 4 && late > .05 * frames);
+    elapsed = frames = late = 0;
+    return steady;
+  };
+}
+
+// Measure the *race* scene during the countdown. Never allocate a larger
+// buffer after GO, especially when the first flock is approaching.
 export function mobileResolution() {
   let ratio = 1, locked = false;
   let elapsed = 0, frames = 0, late = 0;
-  return function sample(ms) {
+  return function sample(ms, countdown) {
     if (locked) return ratio;
-    if (ms <= 0) {
+    if (ms <= 0 || (ratio === 1 && !countdown)) {
       elapsed = frames = late = 0;
       return ratio;
     }
     elapsed += ms;
     frames++;
     if (ms > (ratio === 1 ? 22 : 40)) late++;
-    if (elapsed < (ratio === 1 ? 5000 : 2000)) return ratio;
+    if (elapsed < 2000) return ratio;
     const fps = frames * 1000 / elapsed;
-    if (ratio === 1 && fps >= 50 && late <= frames * 0.05) ratio = 1.25;
+    if (ratio === 1 && fps >= 55 && late <= frames * 0.05) ratio = 1.25;
     else if (ratio > 1 && (fps < 32 || late > frames * 0.05)) {
       ratio = 1;
       locked = true;

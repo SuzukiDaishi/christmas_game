@@ -4,11 +4,50 @@ import { FALLS, FALL_HALF_WIDTH, FALL_HEIGHT, REACHES, riverCenter, riverHalfWid
 
 const LIMIT = 128;
 
+// Bake periodic wave slopes and foam breakup once. The shader scrolls two
+// copies in different directions instead of evaluating noise for every pixel.
+function ripples() {
+  const size = 128, rand = seeded(39);
+  const data = new Uint8Array(size * size * 4);
+  const grid = Float32Array.from({ length: size * size }, () => rand());
+  function value(x, y) {
+    return grid[(x & 127) + (y & 127) * size];
+  }
+  function noise(x, y, step) {
+    const u = x % step, v = y % step;
+    x -= u;
+    y -= v;
+    const a = THREE.MathUtils.lerp(value(x,y), value(x+step,y), u / step);
+    const b = THREE.MathUtils.lerp(value(x,y+step), value(x+step,y+step), u / step);
+    return THREE.MathUtils.lerp(a, b, v / step);
+  }
+  function height(x, y) {
+    return .52 * noise(x,y,8) + .29 * noise(x,y,4) + .15 * noise(x,y,2) + .04 * value(x,y);
+  }
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = 4 * (x + y * size);
+    const h = height(x,y);
+    data[i] = THREE.MathUtils.clamp(128 + 685 * (h - height(x+1,y)), 0, 255);
+    data[i+1] = THREE.MathUtils.clamp(128 + 685 * (h - height(x,y+1)), 0, 255);
+    data[i+2] = h * 255;
+    data[i+3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, size, size);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // A single transparent pass. The bank, depth cues and wave highlights all use
 // world coordinates, so the 32 m strips have no moving seams or render targets.
-function waterMaterial(clock) {
+function waterMaterial(clock, panorama) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), clock, swimmer: { value: new THREE.Vector3() } },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), clock, swimmer: { value: new THREE.Vector3() },
+      waves: { value: ripples() }, mountains: { value: panorama ?? null } },
+    defines: panorama ? { MOUNTAINS: 1 } : {},
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: true,
     vertexShader: `
       uniform float clock;
@@ -26,23 +65,38 @@ function waterMaterial(clock) {
       }`,
     fragmentShader: `
       uniform vec3 swimmer;
+      uniform float clock;
+      uniform sampler2D waves, mountains;
       varying vec3 p;
       varying float wave, shore;
       #include <fog_pars_fragment>
       void main() {
         vec3 eye = normalize(cameraPosition - p);
-        float edge = smoothstep(.80, 1., shore);
+        vec3 a = texture2D(waves, p.xz * vec2(.16,.25) + clock * vec2(.017,-.093)).rgb;
+        vec3 b = texture2D(waves, p.zx * vec2(.64,.38) - clock * vec2(.17,.021)).rgb;
+        vec2 slope = a.xy + .65 * b.yx - .825;
+        float edge = smoothstep(.87, 1., shore);
         float grazing = 1. - abs(eye.y);
-        float sky = clamp(grazing * grazing + .12 * wave, 0., 1.);
-        vec3 color = mix(vec3(.012,.18,.17), vec3(.12,.40,.51), sky);
-        float gleam = smoothstep(1.09, 1.43, wave);
+        float sky = clamp(grazing * grazing + .08 * wave + slope.y * .85, 0., 1.);
+        vec3 reflection = vec3(.23,.46,.64);
+        #ifdef MOUNTAINS
+          vec2 horizon = vec2(.52 + eye.x * .68, .58 + abs(eye.y) * .67);
+          reflection = mix(reflection, texture2D(mountains, horizon + slope * vec2(.26,.47)).rgb, .82);
+        #endif
+        float light = .44 + .57 * a.b + .55 * b.b;
+        vec3 color = mix(vec3(.008,.122,.096) * light, reflection, sky * .78);
+        float glint = smoothstep(.23,.53, dot(slope,vec2(.55,.84)) + .065 * wave);
+        float foam = smoothstep(.42,.74,.52 * a.b + .48 * b.b + .38 * slope.y);
         vec2 d = p.xz - swimmer.xz;
-        float wake = (1. - smoothstep(.08, .18, abs(abs(d.x)-.12-.3*d.y)))
-          * smoothstep(.0,.6,d.y) * (1.-smoothstep(.7,2.5,d.y)) * swimmer.y;
-        color += vec3(.52,.64,.65) * (gleam * .6 + edge * .27 + wake);
-        float alpha = .24 + .42 * sky + .16 * edge + .19 * gleam + wake * .34;
+        float width = .13 + .29 * max(0.,d.y);
+        float trail = abs(d.x + slope.x * .21) / width;
+        float wake = (1. - smoothstep(.78,1.62,trail)) * smoothstep(.05,.48,d.y)
+          * (1.-smoothstep(.68,3.85,d.y)) * swimmer.y;
+        float froth = foam * (edge * .44 + wake * (.48 + .85 * smoothstep(.22,.79,trail)));
+        color += vec3(.94,1.,1.) * (glint * 1.8 + froth * 1.35);
+        float alpha = .52 + .34 * sky + .35 * glint + froth;
         // Thin the film just above the salmon, including in the low chase view.
-        alpha *= mix(.38, 1., smoothstep(.08, .86, dot(d, d)));
+        alpha *= mix(.28, 1., smoothstep(.06, .72, dot(d, d)));
         gl_FragColor = vec4(color, min(alpha, .91));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -79,8 +133,15 @@ function spray(scene) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', positions);
   const points = new THREE.Points(geometry, new THREE.PointsMaterial({
-    color: 0xe5ffff, size: 0.047, transparent: true, opacity: 0.83, depthWrite: false,
+    color: 0xe5ffff, size: 0.041, transparent: true, opacity: 0.83, depthWrite: false,
   }));
+  points.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec2 drop = (gl_PointCoord - .5) * vec2(2.25, 1.9);
+      diffuseColor.a *= 1. - smoothstep(.25, 1., dot(drop, drop));
+      #include <opaque_fragment>
+    `);
+  };
   points.frustumCulled = false;
   points.renderOrder = 4;
   scene.add(points);
@@ -123,11 +184,11 @@ function spray(scene) {
     points.visible = count > 0;
     if (count) positions.needsUpdate = true;
   }
-  return { splash, update };
+  return { splash, update, points };
 }
 
-export function addWater(scene, clock) {
-  const surface = waterMaterial(clock);
+export function addWater(scene, clock, lowQuality, panorama) {
+  const surface = waterMaterial(clock, panorama);
   const whitewater = fallingWater();
   const strips = [];
   for (const [a, b] of REACHES) {
@@ -161,6 +222,7 @@ export function addWater(scene, clock) {
   const particles = spray(scene);
   return {
     splash: particles.splash,
+    spray: particles.points,
     update(time, dt, { player }, pixels, camera, wet, cinematic) {
       const reach = player.s;
       const back = cinematic ? 96 : 32;

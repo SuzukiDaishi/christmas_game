@@ -58,12 +58,14 @@ export function createCelebration(scene) {
   finish.add(stars);
   const loot = new THREE.Group();
   scene.add(loot);
-  function reset(pickups) {
+  const hoop = new THREE.TorusGeometry(.82,.032,6,48);
+  let generation = 0;
+  function reset(pickups, renderer, camera) {
+    const current = ++generation;
     loot.traverse(obj=>{
       if (!obj.material) return;
       if (obj.material.map !== glow) obj.material.map?.dispose();
       obj.material.dispose();
-      if (obj.isMesh) obj.geometry.dispose();
     });
     loot.clear();
     for (const item of pickups) {
@@ -72,8 +74,12 @@ export function createCelebration(scene) {
       const color = tint[item.dish.tier];
       const aura = sprite(glow,color,true);
       aura.scale.setScalar(3.1);
-      const photo = texture(384,(_,canvas,map)=>{
-        drawDish(canvas,item.dish).then(()=>{ map.needsUpdate=true; }).catch(console.error);
+      const photo = texture(renderer ? 192 : 384,(_,canvas,map)=>{
+        drawDish(canvas,item.dish).then(()=>{
+          if (generation !== current) return;
+          map.needsUpdate=true;
+          if (renderer && !renderer.getContext().isContextLost()) renderer.initTexture(map);
+        }).catch(console.error);
       });
       const picture = sprite(photo,0xffffff);
       picture.renderOrder = 6;
@@ -82,12 +88,16 @@ export function createCelebration(scene) {
       const height = [1.9,3.4,6.8][item.dish.tier];
       beam.scale.set(.65,height,1);
       beam.position.y = height*.32;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(.82,.032,6,48),
+      const ring = new THREE.Mesh(hoop,
         new THREE.MeshBasicMaterial({color,toneMapped:false}));
       ring.rotation.x = Math.PI/2;
       ring.position.y = .15;
       group.add(beam,ring,aura,picture);
       loot.add(group);
+    }
+    if (renderer && loot.children.length) {
+      renderer.initTexture(glow);
+      renderer.compile(loot.children[0], camera, scene);
     }
   }
 

@@ -1,11 +1,48 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PerspectiveCamera, Scene } from 'three';
+import { BoxGeometry, DirectionalLight, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector4 } from 'three';
 import { assets, addScenery, addWater } from '../src/mobile-world.js';
-import { mobileResolution, resolveQuality } from '../src/quality.js';
+import { displayProfile, frameBudget, mobileResolution, resolveQuality } from '../src/quality.js';
 import { advanceRace, createRace } from '../src/race.js';
 import { FALLS, FINISH, START, nextFall, riverCenter, waterLevel } from '../src/route.js';
+import { createBirdViews } from '../src/eagle-view.js';
+import { CROW_COUNT } from '../src/eagle.js';
+import { createBearView } from '../src/bear-view.js';
+import { warmPredators } from '../src/warmup.js';
+
+test('before GO the real bird variants, bears and spray draw once, preserving scene and viewport', () => {
+  const model = () => new Group().add(new Mesh(new BoxGeometry(), new MeshStandardMaterial()));
+  const scene = new Scene();
+  const light = new DirectionalLight(), shore = model();
+  scene.add(light, shore);
+  const birds = createBirdViews(scene, model(), model());
+  const original = birds.eagle.material;
+  createBearView(scene, model(), 2);
+  const { spray } = addWater(scene, { value: 0 });
+  const initial = scene.children.map(child => child.visible);
+  const viewport = new Vector4(0, 0, 375, 584);
+  let draws = 0;
+  const renderer = {
+    getViewport: v => v.copy(viewport),
+    setViewport: (x, y, w, h) => x.isVector4 ? viewport.copy(x) : viewport.set(x, y, w, h),
+    render(s) {
+      assert.equal(s, scene);
+      assert.ok(light.visible && !shore.visible);
+      assert.equal(viewport.z, 2);
+      assert.equal(scene.children.filter(m => m.isSkinnedMesh && m.visible).length,
+        draws === 0 ? CROW_COUNT + 3 : 1);
+      assert.equal(spray.visible, draws === 0);
+      assert.equal(birds.eagle.material, draws === 0 ? original : birds.hawkMaterial);
+      draws++;
+    },
+  };
+  warmPredators(renderer, scene, birds, spray);
+  assert.equal(draws, 2);
+  assert.deepEqual(viewport.toArray(), [0, 0, 375, 584]);
+  assert.deepEqual(scene.children.map(child => child.visible), initial);
+  assert.equal(birds.eagle.material, original);
+});
 
 test('touch defaults to mobile and explicit quality overrides do not depend on input device', () => {
   for (const coarse of [false, true]) {
@@ -16,19 +53,41 @@ test('touch defaults to mobile and explicit quality overrides do not depend on i
   }
 });
 
-test('only sustained headroom raises resolution and a slowdown locks it back at 1x', () => {
+test('the automatic profile accounts for mobile browsers, hardware hints and recent graphics failures', () => {
+  assert.deepEqual(displayProfile({ handheld: true }), { quality: 'mobile', steady: false, canvas: false });
+  assert.equal(displayProfile({}).quality, 'high');
+  assert.equal(displayProfile({ saveData: true }).quality, 'mobile');
+  for (const hints of [{ memory: 2 }, { cores: 2 }, { recent: 'safe' }]) {
+    assert.deepEqual(displayProfile(hints), { quality: 'mobile', steady: true, canvas: false });
+  }
+  assert.ok(displayProfile({ requested: 'auto', recent: '2d' }).canvas);
+  assert.equal(displayProfile({ requested: 'mobile', recent: '2d' }).canvas, false);
+  assert.equal(displayProfile({ requested: 'high', handheld: true }).quality, 'high');
+  assert.ok(displayProfile({ view: '2d' }).canvas);
+});
+
+test('sustained low throughput or frequent spikes trigger a stable frame budget', () => {
+  const run = intervals => {
+    const sample = frameBudget();
+    return Array.from({ length: 160 }, (_,i) => sample(intervals(i))).some(Boolean);
+  };
+  assert.equal(run(i => i === 40 ? 105 : 17), false);
+  assert.equal(run(() => 33.3), true);
+  assert.equal(run(i => i % 12 ? 16 : 51), true);
+});
+
+test('only a smooth countdown raises resolution and a slowdown locks it back at 1x', () => {
   const sample = mobileResolution();
-  const run = (n, ms) => Array.from({ length: n }, () => sample(ms)).at(-1);
-  assert.equal(run(125, 40), 1);
-  assert.equal(run(240, 20), 1);
-  sample(0);
-  assert.equal(run(249, 20), 1);
-  assert.equal(sample(20), 1.25);
+  const run = (n, ms, countdown = false) => Array.from({ length: n }, () => sample(ms, countdown)).at(-1);
+  assert.equal(run(100, 20, true), 1);
+  assert.equal(run(600, 16), 1);
+  assert.equal(run(124, 16, true), 1);
+  assert.equal(sample(16, true), 1.25);
   assert.equal(run(100, 20), 1.25);
   assert.equal(run(40, 50), 1);
-  assert.equal(run(1000, 16), 1);
+  assert.equal(run(1000, 16, true), 1);
   const uneven = mobileResolution();
-  for (let i = 0; i < 500; i++) assert.equal(uneven(i % 10 ? 16 : 45), 1);
+  for (let i = 0; i < 500; i++) assert.equal(uneven(i % 10 ? 16 : 45, true), 1);
 });
 
 function glb(path) {

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import './outcomes.css';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { quality, lite, raceSaveState } from './app.js';
-import { mobileResolution } from './quality.js';
+import { quality, lite, raceSaveState, display, rememberInterruption } from './app.js';
+import { frameBudget, mobileResolution } from './quality.js';
 import { watchGraphics } from './graphics-recovery.js';
+import { warmPredators } from './warmup.js';
 import { canvasRiver } from './canvas-river.js';
 import { advanceEagle, flightFocus, threatenedByBird } from './eagle.js';
 import { createBirdViews } from './eagle-view.js';
@@ -837,7 +838,8 @@ function createFrameStats(display) {
     const fps = Math.round(samples.length * 1000 / elapsed);
     samples.sort((a, b) => a - b);
     const p95 = Math.round(samples[Math.ceil(samples.length * 0.95) - 1]);
-    output.textContent = display() + ' ' + fps + ' fps / p95 ' + p95 + ' ms';
+    const worst = Math.round(samples.at(-1));
+    output.textContent = display() + ' ' + fps + ' fps / p95 ' + p95 + ' / max ' + worst + ' ms';
     elapsed = samples.length = 0;
   };
 }
@@ -864,12 +866,12 @@ function createRenderer() {
 }
 
 const fishNames = ['秋サケ', '銀毛のサケ', '切り身'];
-async function loadWorld(scene) {
+async function loadWorld(scene, renderer) {
   const { addScenery, addWater, sunDirection, assets } = lite
     ? await import('./mobile-world.js')
     : await import('./desktop-world.js');
   const moveSun = addLights(scene, sunDirection);
-  const [{ skySubmerged, updateForest, updateRedd }, autumn, silver, fillet, grizzly, eagle, raven] = await Promise.all([
+  const [{ skySubmerged, updateForest, updateRedd, panorama }, autumn, silver, fillet, grizzly, eagle, raven] = await Promise.all([
     addScenery(scene, clock, lowQuality),
     loadFish(assets.salmon, fishNames[0]),
     loadFish(assets.silver, fishNames[1]),
@@ -878,10 +880,12 @@ async function loadWorld(scene) {
     new GLTFLoader().loadAsync(assets.eagle),
     new GLTFLoader().loadAsync(assets.raven),
   ]);
-  const water = addWater(scene, clock, lowQuality);
+  const water = addWater(scene, clock, lowQuality, await panorama);
   const celebration = createCelebration(scene);
-  const showBirds = createBirdViews(scene, eagle.scene, raven.scene);
+  const birds = createBirdViews(scene, eagle.scene, raven.scene);
+  const { showBirds } = birds;
   const showBears = createBearView(scene, grizzly.scene, race.bears.length);
+  if (!renderer.getContext().isContextLost()) warmPredators(renderer, scene, birds, water.spray);
   const impacts = createImpacts(scene);
   return { models: [autumn, silver, fillet], moveSun, skySubmerged, updateForest, updateRedd,
     water, celebration, showBirds, showBears, impacts };
@@ -895,7 +899,8 @@ export async function boot({ audio, goHome, controls }) {
   const camera = new THREE.PerspectiveCamera(56, 1, 0.036, lite ? 180 : 730);
   let renderer, world, flat;
   let interrupted = false;
-  let limitFrames = lite && Math.min(screen.width, screen.height) <= 390;
+  let limitFrames = display.steady;
+  const needsLimit = frameBudget();
   let sampleResolution = lite && !limitFrames && devicePixelRatio >= 1.25 ? mobileResolution() : null;
   const stats = params.get('stats') === '1' ? createFrameStats(
     () => flat ? '2D' : quality + ' ×' + renderer.getPixelRatio()) : null;
@@ -925,11 +930,14 @@ export async function boot({ audio, goHome, controls }) {
     ui['swimmer-tags'].hidden = pickupFlare.hidden = true;
     ui.game.classList.remove('cinematic');
   }
-  if (params.get('view') !== '2d') {
+  if (!display.canvas) {
     try {
       renderer = createRenderer();
-      world = await loadWorld(scene);
-      if (renderer.getContext().isContextLost()) useCanvas();
+      world = await loadWorld(scene, renderer);
+      if (renderer.getContext().isContextLost()) {
+        rememberInterruption('safe');
+        useCanvas();
+      }
     } catch (error) {
       console.warn('3Dを起動できないため2D表示で続けます', error);
       useCanvas();
@@ -999,7 +1007,7 @@ export async function boot({ audio, goHome, controls }) {
     submersion = 0;
     race = newRace();
     placeDishes(race, dishes, known);
-    world?.celebration.reset(race.pickups);
+    world?.celebration.reset(race.pickups, lite ? renderer : null, camera);
     backingUp = false;
     byId('found').hidden = true;
     pickupFlare.hidden = true;
@@ -1081,6 +1089,7 @@ export async function boot({ audio, goHome, controls }) {
   }
   if (renderer) watchGraphics(ui.river, {
     pause() {
+      rememberInterruption('safe');
       suspendGraphics(true);
     },
     restore() {
@@ -1093,6 +1102,7 @@ export async function boot({ audio, goHome, controls }) {
       resize();
     },
     fallback() {
+      rememberInterruption('2d');
       useCanvas();
       picker.useCanvas();
       suspendGraphics(false);
@@ -1112,8 +1122,19 @@ export async function boot({ audio, goHome, controls }) {
     const dt = previousFrame ? Math.min(0.16, frameMs / 1000) : 1 / 60;
     previousFrame = now;
     const active = mode === 'playing' && race.phase === 'racing' && !ui.credits.open;
+    const countdown = mode === 'playing' && !ui.credits.open && race.phase === 'countdown'
+      && race.countdown < 2.7 && race.countdown > .35;
+    const sampleMs = countdown || active ? frameMs : 0;
+    if (lite && !limitFrames && needsLimit(sampleMs)) {
+      limitFrames = true;
+      sampleResolution = null;
+      if (renderer.getPixelRatio() > 1) {
+        renderer.setPixelRatio(1);
+        renderer.getDrawingBufferSize(pixels);
+      }
+    }
     if (sampleResolution) {
-      const ratio = sampleResolution(active ? frameMs : 0);
+      const ratio = sampleResolution(sampleMs, countdown);
       if (ratio !== renderer.getPixelRatio()) {
         renderer.setPixelRatio(ratio);
         renderer.getDrawingBufferSize(pixels);
@@ -1222,7 +1243,7 @@ export async function boot({ audio, goHome, controls }) {
     const alpine = THREE.MathUtils.smoothstep(player.s, THIRD_FALL + 4, THIRD_FALL + 42);
     scene.fog.color.copy(dryFog).lerp(forestFog, woods).lerp(morning, alpine * 0.68)
       .lerp(wetFog, submersion).lerp(springFog, alpine * submersion);
-    const dryDensity = lite ? 0.021 + 0.008 * woods : 0.0048 + 0.0135 * woods - 0.007 * alpine;
+    const dryDensity = lite ? 0.013 + 0.006 * woods - 0.004 * alpine : 0.0048 + 0.0135 * woods - 0.007 * alpine;
     scene.fog.density = THREE.MathUtils.lerp(dryDensity, 0.135 - 0.036 * alpine, submersion);
     water.update(clock.value, elapsed, race, pixels, camera, submersion, cinematic);
     if (!lowQuality && moveSun(player.s)) renderer.shadowMap.needsUpdate = true;

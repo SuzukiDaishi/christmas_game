@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { batch, beam, ribbon, seeded } from './geometry.js';
+import { batch, beam, irregularGeometry, ribbon, seeded } from './geometry.js';
 import {
   BRIDGE, BRIDGE_LENGTH, BRIDGE_SPAN, BRIDGE_WIDTH, FALL, FALLS, FALL_HEIGHT, FALL_HALF_WIDTH,
   REACHES, SECOND_FALL, THIRD_FALL, bankRise, nearestFall, riverbed, riverCenter, riverHalfWidth, waterLevel,
@@ -41,38 +41,96 @@ function bridge(parent, box, material) {
   batch(parent, box, material, parts);
 }
 
-// One tiny panorama instead of several photo layers and a full-screen sky shader.
+// Use the same mountain photograph as the desktop course, also sampled by
+// the water shader. Mirror the ends to wrap the valley around the camera.
 function sky(scene) {
-  const width = 512, height = 128;
-  const pixels = new Uint8Array(width * height * 4);
-  const zenith = new THREE.Color(0x5497ca), horizon = new THREE.Color(0xffefd0);
-  const color = new THREE.Color();
-  for (let x = 0; x < width; x++) {
-    const a = x / width * Math.PI * 2;
-    const ridge = 0.069 + 0.029 * Math.cos(a * 7) + 0.013 * Math.sin(a * 25) + 0.005 * Math.sin(a * 93);
-    const foothills = 0.034 + 0.016 * Math.cos(a * 11) + 0.006 * Math.sin(a * 82);
-    for (let y = 0; y < height; y++) {
-      const t = y / height - 0.5;
-      color.copy(horizon).lerp(zenith, smoothstep(t, 0, 0.3));
-      if (t < ridge) color.setHex(t > 0.092 ? 0xe7f0ee : 0x9fb8c8);
-      if (t < foothills) color.setHex(0x769396);
-      const i = 4 * (y * width + x);
-      color.convertLinearToSRGB();
-      pixels[i] = color.r * 255;
-      pixels[i + 1] = color.g * 255;
-      pixels[i + 2] = color.b * 255;
-      pixels[i + 3] = 255;
-    }
-  }
-  const map = new THREE.DataTexture(pixels, width, height);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.minFilter = map.magFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(155, 40, 18),
-    new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false }));
+  const geometry = new THREE.SphereGeometry(155, 52, 28);
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, uv.getX(i) * 4 + .46, .473 + (uv.getY(i) - .5) * 3.5);
+  const material = new THREE.MeshBasicMaterial({
+    side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false, color: 0x92bed4,
+  });
+  const dome = new THREE.Mesh(geometry, material);
   dome.renderOrder = -10;
   scene.add(dome);
   return dome;
+}
+
+async function loadPanorama(dome) {
+  if (typeof document === 'undefined') return;
+  try {
+    const map = await new THREE.TextureLoader().loadAsync(
+      new URL('../refs/forest/10-daisetsu-lake.jpg', import.meta.url).href);
+    map.wrapS = THREE.MirroredRepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    dome.material.map = map;
+    dome.material.color.setHex(0xffffff);
+    return map;
+  } catch {
+    // Missing landscape art should never stop a race.
+    return null;
+  }
+}
+
+// Bake small clusters of needles and branching silhouettes into one shared
+// cutout. Two crossing planes per tree keep the woods full from side views.
+function foliage() {
+  const width = 128, height = 192, data = new Uint8Array(width * height * 4);
+  const rand = seeded(312);
+  function stamp(x, y, radius, light) {
+    for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) {
+      if (i*i + j*j > radius*radius || rand() < .09) continue;
+      const a = Math.round(x + i), b = Math.round(y + j);
+      if (a < 0 || a >= width || b < 0 || b >= height) continue;
+      const k = 4 * (a + b * width);
+      const value = Math.min(255, light * (.8 + rand() * .38));
+      data[k] = data[k+1] = data[k+2] = value;
+      data[k+3] = 255;
+    }
+  }
+  for (let y = 1; y < height - 4; y++) stamp(64, y, 2, 86);
+  for (let i = 0; i < 84; i++) {
+    const side = i % 2 ? -1 : 1;
+    const y = 34 + i * 1.82;
+    const spread = (height - y) ** .76 * (rand() * 1.06 + .36);
+    const angle = rand() * .64 - .58;
+    const light = 90 + rand() * 80 + side * 16 + y * .17;
+    for (let j = 0; j < spread; j++) {
+      const h = y + j * angle + Math.max(0, j - spread * .75) * .75;
+      stamp(64 + side * j, h + rand() * 5, 2, light);
+      if (rand() < .47) stamp(64 + side * j, h + 4 + rand() * 7, 1, light + 31);
+    }
+  }
+  const map = new THREE.DataTexture(data, width, height);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return new THREE.MeshBasicMaterial({ map, alphaTest: .45, side: THREE.DoubleSide, toneMapped: false });
+}
+
+function gravel() {
+  const rand = seeded(791);
+  const data = new Uint8Array(128 * 128 * 4);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+    const i = (128 * y + x) * 4;
+    const u = Math.PI * x / 64, v = Math.PI * y / 64;
+    const lichen = Math.cos(5 * u + Math.sin(8 * v)) + Math.sin(v * 3 + u * 4);
+    const grain = 85 + 118 * rand() + lichen * 21;
+    data[i] = grain;
+    data[i+1] = grain + Math.max(0, 1 - lichen) * 11;
+    data[i+2] = grain * .93;
+    data[i+3] = 255;
+  }
+  const map = new THREE.DataTexture(data, 128, 128);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
 }
 
 const margin = [0, 0.7, 2.5, 6, 15, 35, 70];
@@ -97,8 +155,8 @@ function terrain(start, end, base) {
     let y;
     if (offset) {
       y = groundHeight(s, side, offset, base);
-      const grass = s < FALL ? 0x8caa6b : s < SECOND_FALL ? 0xd8b65d : s < THIRD_FALL ? 0x577851 : 0x9fc169;
-      color.setHex(0xdac59f).lerp(new THREE.Color(grass), smoothstep(offset, 0.7, 6));
+      const grass = s < FALL ? 0x789355 : s < SECOND_FALL ? 0xc9a349 : s < THIRD_FALL ? 0x405535 : 0x587642;
+      color.setHex(0xb29c79).lerp(new THREE.Color(grass), smoothstep(offset, .4, 4));
     } else {
       y = riverbed(x, Math.min(s, end - 0.001));
       if (!k || k === steps) y = base - 0.055;
@@ -111,7 +169,7 @@ function terrain(start, end, base) {
 function decorate(group, start, end, base, shapes) {
   const rand = seeded(377 + start);
   const rocks = [], crowns = [], boxes = [];
-  const woods = start >= SECOND_FALL && start < THIRD_FALL;
+  const woods = start >= SECOND_FALL;
   const town = end < 145;
   for (const side of [-1, 1]) {
     function at(s, offset, lift) {
@@ -119,21 +177,19 @@ function decorate(group, start, end, base, shapes) {
         groundHeight(s, side, offset, base) + lift, -s];
     }
     for (let s = start; s < end; s += (woods ? 0.65 : 1.2) + rand() * 1.5) {
-      const r = (woods ? 1.65 : 0.8) * (0.12 + rand() ** 2);
+      const r = (woods ? 2.25 : 1.02) * (0.12 + rand() ** 2);
       rocks.push({ at: at(s, rand() * 2.4, -0.05 - r * 0.18), size: [r, r * 0.7, r * 1.35],
-        rotation: [0, rand() * 3, 0.2], color: new THREE.Color(0x878679).multiplyScalar(0.45 + rand()) });
+        rotation: [0, rand() * 3, 0.2], color: new THREE.Color(woods ? 0x606248 : 0x878679).multiplyScalar(0.45 + rand()) });
     }
-    for (let s = start; s < end; s += (woods ? 0.9 : 3.6) + rand() * 1.8) {
-      const offset = 2 + rand() * (woods ? 16 : 28);
-      const h = (woods ? 16 : 9) * (0.48 + rand() * 0.8);
-      const tint = new THREE.Color(rand() < 0.12 ? 0xd89037 : woods ? 0x275348 : 0x57804c)
-        .multiplyScalar(0.72 + rand() * 0.58);
-      boxes.push({ at: at(s, offset, h * 0.22), size: [0.31, h * 0.52, 0.31], color: new THREE.Color(0x6b513b) });
-      for (const layer of [0, 1]) {
-        const w = h * (0.21 - layer * 0.055);
-        crowns.push({ at: at(s, offset, h * (0.46 + layer * 0.25)),
-          size: [w, h * 0.57, w], color: tint });
-      }
+    for (let s = start; s < end; s += (woods ? 0.78 : 1.34) + rand() * 1.5) {
+      const offset = 1.3 + rand() * (woods ? 9 : 15);
+      const h = (woods ? 16 : 9) * (0.31 + rand() * 1.03);
+      const tint = new THREE.Color(rand() < .08 ? 0xdc9638 : woods ? 0x49743f : 0x749c43)
+        .multiplyScalar(.6 + rand() * .82);
+      const angle = rand() * Math.PI;
+      const width = h * (.54 + .45 * rand());
+      for (const turn of [0, Math.PI / 2])
+        crowns.push({ at: at(s, offset, h * .46), size: [width, h, 1], rotation: [0, angle + turn, 0], color: tint });
     }
     if (town) {
       for (let s = start; s < end; s += 11) {
@@ -142,18 +198,20 @@ function decorate(group, start, end, base, shapes) {
       }
     }
   }
-  batch(group, shapes.stone, shapes.paint, rocks);
-  batch(group, shapes.cone, shapes.paint, crowns);
-  batch(group, shapes.box, shapes.paint, boxes);
+  batch(group, shapes.stone, shapes.rock, rocks);
+  batch(group, shapes.tree, shapes.leaves, crowns);
+  if (boxes.length) batch(group, shapes.box, shapes.paint, boxes);
 }
 
 export function addScenery(scene, clock) {
   const dome = sky(scene);
+  const map = gravel();
   const shapes = {
-    box: new THREE.BoxGeometry(), stone: new THREE.IcosahedronGeometry(1, 0),
-    cone: new THREE.ConeGeometry(1, 1, 6), paint: new THREE.MeshLambertMaterial({ flatShading: true }),
+    box: new THREE.BoxGeometry(), stone: irregularGeometry(1, 1, .19),
+    rock: new THREE.MeshLambertMaterial({ map }),
+    tree: new THREE.PlaneGeometry(), leaves: foliage(), paint: new THREE.MeshLambertMaterial(),
   };
-  const earth = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const earth = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide });
   const sections = [];
   for (const [a, b] of REACHES) {
     const base = waterLevel(a);
@@ -182,6 +240,7 @@ export function addScenery(scene, clock) {
   const skySubmerged = { value: 0 };
   return {
     skySubmerged,
+    panorama: loadPanorama(dome),
     updateRedd: createRedd(scene, null, clock, true),
     updateForest(s, wet, camera, cinematic) {
       dome.position.copy(camera.position);

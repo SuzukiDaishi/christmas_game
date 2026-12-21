@@ -6,11 +6,12 @@ import { CROW_COUNT, DIVE } from './eagle.js';
 export function createBirdViews(scene, eagle, raven) {
   const raptor = createEagleView(scene, eagle);
   const flock = Array.from({ length: CROW_COUNT }, (_, i) => createEagleView(scene, raven, true, i));
-  return (flight, time) => {
+  function showBirds(flight, time) {
     const crows = flight.kind === 'crow';
-    raptor(crows ? null : flight, time);
-    for (const show of flock) show(crows ? flight : null, time);
-  };
+    raptor.show(crows ? null : flight, time);
+    for (const crow of flock) crow.show(crows ? flight : null, time);
+  }
+  return { showBirds, eagle: raptor.bird, hawkMaterial: raptor.plumage };
 }
 
 function prepareFeathers(geometry, raven) {
@@ -75,7 +76,7 @@ function createEagleView(scene, model, raven = false, index = 0) {
   bird.frustumCulled = false;
   bird.visible = false;
   scene.add(bird);
-  return function showEagle(flight, time) {
+  function show(flight, time) {
     bird.visible = !!flight && !['waiting', 'away'].includes(flight.phase);
     if (!bird.visible) return;
     const { phase, age, side } = flight;
@@ -108,5 +109,6 @@ function createEagleView(scene, model, raven = false, index = 0) {
     feet.rotation.x = 0.94 * (1 - extend);
     tail.rotation.x = 0.12 + extend * 0.34;
     tail.rotation.y = -bank;
-  };
+  }
+  return { show, bird, plumage };
 }

@@ -1,7 +1,27 @@
-import { resolveQuality } from './quality.js';
+import { displayProfile } from './quality.js';
 
-export const quality = resolveQuality(new URLSearchParams(location.search).get('quality'),
-  matchMedia('(pointer: coarse)').matches);
+const params = new URLSearchParams(location.search);
+const recentKey = 'ishikari.graphics.v1';
+function recentGraphics() {
+  try {
+    const value = JSON.parse(localStorage.getItem(recentKey));
+    if (value?.until > Date.now()) return value.mode;
+  } catch { /* Private browsing may deny access. */ }
+}
+export function rememberInterruption(mode) {
+  try {
+    localStorage.setItem(recentKey, JSON.stringify({ mode, until: Date.now() + 30 * 60 * 1000 }));
+  } catch { /* Recovery does not require persistent storage. */ }
+}
+export const display = displayProfile({
+  requested: params.get('quality'), view: params.get('view'),
+  coarse: matchMedia('(pointer: coarse)').matches,
+  handheld: /iPhone|iPod|iPad|Android/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency,
+  saveData: navigator.connection?.saveData, recent: recentGraphics(),
+});
+export const { quality } = display;
 export const lite = quality === 'mobile';
 const profile = lite ? 'mobile' : 'desktop';
 document.documentElement.dataset.quality = quality;
