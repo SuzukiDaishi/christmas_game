@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { PerspectiveCamera } from 'three';
 import { spatialParams, immersionParams } from '../src/spatial-audio.js';
 import { RiverAudio } from '../src/river-audio.js';
-import { createRace } from '../src/race.js';
+import { createRace, SPAWN_DURATION } from '../src/race.js';
 import { advanceFrame, FALL, riverCenter } from '../src/route.js';
 
 test('distance follows an inverse law outside the near field and fades to silence', () => {
@@ -59,9 +60,17 @@ function fakeContext() {
     },
     cancelScheduledValues() { this.ramp = null; },
   });
-  const node = () => ({ connect(next) { return next; }, disconnect() {} });
+  const node = () => ({
+    connect(next) { this.output = next; return next; },
+    disconnect() { this.output = null; },
+  });
   return {
     currentTime: 0, sampleRate: 48000, destination: node(),
+    createBuffer(channels, frames, rate) {
+      const data = Array.from({ length: channels }, () => new Float32Array(frames));
+      return { duration: frames / rate, getChannelData: ch => data[ch] };
+    },
+    createConvolver: node,
     createGain: () => ({ ...node(), gain: param() }),
     createBiquadFilter: () => ({ ...node(), Q: param(), frequency: param() }),
     createStereoPanner: () => ({ ...node(), pan: param() }),
@@ -69,10 +78,205 @@ function fakeContext() {
       ...node(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(),
     }),
     createBufferSource: () => ({
-      ...node(), playbackRate: param(), start(t) { this.when = t; }, stop() { this.onended(); },
+      ...node(), playbackRate: { ...param(), value: 1 },
+      start(t, offset) { this.when = t; this.offset = offset; },
+      stop(when) { this.stoppedAt = when; this.onended(); },
     }),
   };
 }
+
+test('race music shares the river low-pass without slowing or restarting on a dive', () => {
+  const camera = new PerspectiveCamera();
+  const race = createRace([], null);
+  const audio = new RiverAudio(fakeContext(), { race: {}, 'river-left': {} });
+  const tick = depth => audio.update(race, camera, depth);
+  race.phase = 'countdown';
+  tick(0);
+  assert.ok(!audio.loops.has('race'));
+  race.phase = 'racing';
+  tick(0);
+  const music = audio.loops.get('race');
+  const river = audio.loops.get('left');
+  assert.equal(music.source.buffer, audio.clips.race);
+  assert.equal(music.source.loop, true);
+  assert.equal(music.source.offset, 0.125);
+  assert.equal(music.source.loopStart, music.source.offset);
+  assert.equal(music.source.loopEnd - music.source.loopStart, 3782687 / 48000);
+  assert.equal(music.panner.output, river.panner.output);
+  assert.equal(music.panner.output, audio.mixer.surface);
+  for (const depth of [0.5, 1, 0]) {
+    tick(depth);
+    assert.equal(music.panner.output.frequency.value, immersionParams(depth).cutoff);
+    assert.equal(audio.mixer.surfaceGain.gain.value, immersionParams(depth).surface);
+  }
+  race.player.airborne = race.player.attemptingFall = true;
+  tick(0);
+  assert.equal(river.source.playbackRate.value, 0.34);
+  assert.equal(music.source.playbackRate.value, 1);
+  assert.equal(audio.loops.get('race'), music);
+  assert.equal(audio.mixer.voices.size, 2);
+});
+
+test('late race music stops on death, reset and the handoff to the clear piano', () => {
+  const race = createRace([], null);
+  const camera = new PerspectiveCamera();
+  const audio = new RiverAudio(fakeContext(), { piano: {} });
+  const tick = () => audio.update(race, camera, 1);
+  race.phase = 'racing';
+  tick();
+  assert.equal(audio.mixer.voices.size, 0);
+  audio.clips.race = {};
+  tick();
+  assert.equal(audio.mixer.voices.size, 1);
+  race.phase = 'dead';
+  tick();
+  assert.equal(audio.mixer.voices.size, 0);
+  audio.reset();
+  race.phase = 'racing';
+  tick();
+  const music = audio.loops.get('race');
+  audio.muted = true;
+  tick();
+  assert.equal(audio.mixer.master.gain.value, 0);
+  audio.muted = false;
+  tick();
+  assert.equal(audio.loops.get('race'), music);
+  audio.reset({ immediate: true });
+  assert.equal(audio.mixer.voices.size, 0);
+  tick();
+  assert.notEqual(audio.loops.get('race'), music);
+  race.phase = 'spawning';
+  race.player.spawn = { age: 0 };
+  tick();
+  assert.deepEqual([...audio.mixer.voices], [audio.piano]);
+  assert.equal(audio.piano.panner.output, audio.mixer.master);
+  assert.ok(!audio.piano.reverb && !audio.mixer.tail);
+});
+
+test('death releases only the race track into a three-second hall and quiets the river', () => {
+  const audio = new RiverAudio(fakeContext(), { race: {}, 'river-left': {} });
+  const camera = new PerspectiveCamera();
+  const race = createRace([], null);
+  race.phase = 'racing';
+  audio.update(race, camera, 0);
+  const music = audio.loops.get('race');
+  const river = audio.loops.get('left');
+  assert.ok(!river.reverb);
+  assert.equal(audio.mixer.impulse.duration, 3);
+  const { level } = music.reverb;
+  assert.equal(level.gain.value, 0);
+  assert.equal(level.output, audio.mixer.master);
+  audio.context.currentTime = 4;
+  race.phase = 'dead';
+  audio.update(race, camera, 0);
+  assert.equal(music.source.stoppedAt, 4.08);
+  assert.ok(!audio.loops.has('race'));
+  assert.ok(level.gain.value > 0);
+  assert.equal(audio.mixer.master.gain.value, 1);
+  assert.equal(audio.mixer.surfaceGain.gain.value, 0.19);
+  assert.ok(audio.mixer.voices.has(river));
+  audio.muted = true;
+  audio.update(race, camera, 0);
+  assert.equal(audio.mixer.master.gain.value, 0);
+  audio.reset();
+  assert.equal(level.gain.value, 0);
+  assert.ok(!audio.mixer.tail);
+});
+
+test('an underwater tail keeps its tone on surfacing and cannot leak into the next run', () => {
+  const audio = new RiverAudio(fakeContext(), { race: {} });
+  const camera = new PerspectiveCamera();
+  const race = createRace([], null);
+  race.phase = 'racing';
+  audio.update(race, camera, 1);
+  const { tone, level } = audio.loops.get('race').reverb;
+  race.phase = 'dead';
+  audio.update(race, camera, 1);
+  audio.update(race, camera, 0);
+  assert.equal(tone.frequency.value, immersionParams(1).cutoff);
+  assert.ok(level.gain.value > 0 && level.gain.value < 1);
+  audio.reset({ immediate: true });
+  assert.equal(level.output, null);
+  race.phase = 'racing';
+  audio.update(race, camera, 0);
+  const next = audio.loops.get('race').reverb;
+  assert.notEqual(next.level, level);
+  audio.muted = true;
+  race.phase = 'dead';
+  audio.update(race, camera, 0);
+  assert.equal(next.level.gain.value, 0);
+});
+
+test('the stereo piano rings into the awards and fades out', () => {
+  const wav = readFileSync(new URL('../src/headwaters.wav', import.meta.url));
+  assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(wav.readUInt16LE(22), 2);
+  const bytesPerSecond = wav.readUInt32LE(28);
+  const data = wav.indexOf('data');
+  assert.ok(data > 0);
+  const duration = wav.readUInt32LE(data + 4) / bytesPerSecond;
+  assert.equal(duration, SPAWN_DURATION + 2);
+  const peakAt = seconds => {
+    const start = data + 8 + Math.round(seconds * bytesPerSecond);
+    let peak = 0;
+    for (let i = start; i < start + bytesPerSecond / 10; i += 2) {
+      peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
+    }
+    return peak;
+  };
+  assert.ok(peakAt(SPAWN_DURATION + 0.5) > 100);
+  assert.ok(peakAt(duration - 0.1) < 10);
+});
+
+test('only the player cues the piano, once per race at the elapsed scene time', () => {
+  const camera = new PerspectiveCamera();
+  const race = createRace([], null);
+  const audio = new RiverAudio(fakeContext(), { piano: {} });
+  const tick = () => audio.update(race, camera, 1);
+  race.phase = 'racing';
+  race.opponents[0].spawn = { age: 1 };
+  tick();
+  assert.equal(audio.mixer.voices.size, 0);
+
+  race.phase = 'spawning';
+  race.player.spawn = { age: 0.013 };
+  tick();
+  const [piano] = audio.mixer.voices;
+  assert.equal(piano.source.buffer, audio.clips.piano);
+  assert.equal(piano.source.loop, false);
+  assert.equal(piano.source.offset, 0.013);
+  assert.ok(audio.mixer.underwater.gain.value < 1);
+  audio.muted = true;
+  tick();
+  assert.equal(audio.mixer.master.gain.value, 0);
+  audio.muted = false;
+  tick();
+  assert.equal(audio.mixer.voices.size, 1);
+  assert.ok(audio.mixer.voices.has(piano));
+
+  race.phase = 'finished';
+  tick();
+  assert.ok(audio.mixer.voices.has(piano));
+  assert.equal(audio.mixer.master.gain.value, 1);
+  assert.equal(audio.mixer.underwater.gain.value, 0.19);
+  audio.muted = true;
+  tick();
+  assert.equal(audio.mixer.master.gain.value, 0);
+
+  audio.reset({ immediate: true });
+  assert.equal(audio.mixer.voices.size, 0);
+  audio.muted = false;
+  race.phase = 'spawning';
+  tick();
+  const [next] = audio.mixer.voices;
+  assert.notEqual(next, piano);
+  next.source.onended();
+  tick();
+  assert.equal(audio.mixer.voices.size, 0);
+  race.phase = 'finished';
+  tick();
+  assert.equal(audio.mixer.voices.size, 0);
+});
 
 test('waterfall loops and splashes glide together on takeoff and landing', () => {
   const camera = new PerspectiveCamera();

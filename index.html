@@ -3,19 +3,60 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#172721">
-  <link rel="icon" type="image/svg+xml" href="/salmon.svg">
-  <title>石狩川 | 遡上レース</title>
+  <meta name="theme-color" content="#062129">
+  <meta name="application-name" content="石狩川">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="石狩川">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" href="/icons/favicon-32.png" sizes="32x32">
+  <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" sizes="any">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180">
+  <title>石狩川</title>
 </head>
 <body>
-  <main id="game" data-mode="loading">
+  <main id="game" data-mode="title">
     <canvas id="river" aria-label="石狩川をさかのぼる5体のサケの3Dレース"></canvas>
     <div class="screen-shade" aria-hidden="true"></div>
+    <section id="lobby" aria-labelledby="game-title">
+      <div class="lobby-content">
+        <h1 id="game-title">石狩川</h1>
+        <button id="enter" class="cta" lang="en">Touch to Start <span>↗</span></button>
+        <div id="loading" role="status" hidden>
+          <div class="loading-line"></div>
+          <small>LOADING　／　サケの雑学</small><p id="trivia"></p>
+        </div>
+        <nav id="home" aria-label="ホーム" hidden>
+          <button class="cta" id="play">Play <span>↗</span></button>
+          <button id="items">Items <small id="total"></small></button>
+        </nav>
+        <div id="load-failed" hidden><p role="alert">ゲームを読み込めませんでした。WebGL 2 対応のブラウザでお試しください。</p><button class="cta" id="reload">再読み込み</button></div>
+      </div>
+    </section>
+
+    <section id="album" hidden aria-labelledby="album-title">
+      <div class="album-head">
+        <button data-home class="glass">← ホーム</button>
+        <button id="only-known" class="glass" aria-pressed="false" aria-controls="dish-grid" hidden>登録済みのみ</button>
+        <button id="food-info" class="glass">出典</button>
+      </div>
+      <div class="album-label"><div><small>ITEMS</small><h1 id="album-title">世界のサケ料理</h1></div><strong id="owned"></strong></div>
+      <p id="empty-album">川で料理を拾って完走すると、写真がここに並びます。</p>
+      <div id="dish-grid"></div>
+    </section>
+    <dialog class="glass" id="detail" aria-labelledby="dish-name">
+      <form method="dialog"><button aria-label="閉じる" class="glass">×</button></form>
+      <div id="dish-art"></div><small id="dish-id"></small>
+      <h2 id="dish-name"></h2><div id="region-info"></div><p id="dish-description"></p>
+      <button id="dish-source" class="glass">写真の出典</button>
+    </dialog>
     <header class="hud">
       <div class="route" id="route" hidden>
         <div class="timing">
           <div class="placing" aria-label="順位"><b id="rank">–</b> <span>/ 5</span></div>
-          <time id="timer">00:00.00</time>
+          <span id="collected"></span><time id="timer">00:00.00</time>
         </div>
         <p class="route-place" id="place">石狩川 · 旭橋下流</p>
         <h1 id="objective">橋をくぐる</h1>
@@ -28,7 +69,12 @@
         </div>
       </div>
       <div class="toolbar">
-        <button class="glass" id="mute" title="効果音をミュート (M)" aria-label="効果音をミュート" aria-pressed="false" aria-keyshortcuts="M" hidden>
+        <button id="open-app" class="glass" aria-haspopup="dialog" hidden>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+          アプリ
+        </button>
+        <button class="glass" id="back-home" data-home hidden>← ホーム</button>
+        <button class="glass" id="mute" title="音楽と効果音をミュート (M)" aria-label="音楽と効果音をミュート" aria-pressed="false" aria-keyshortcuts="M" hidden>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
             <path d="M3 9h4l5-4v14l-5-4H3z"/>
             <path class="volume" d="M15.5 8.4a5 5 0 0 1 0 7.2m2.9-10a9 9 0 0 1 0 12.8"/>
@@ -45,7 +91,7 @@
       </div>
     </header>
 
-    <section id="intro" class="intro" aria-labelledby="intro-title">
+    <section id="intro" class="intro" hidden aria-labelledby="intro-title">
       <div class="river-brand">
         <svg viewBox="0 0 66 48" aria-hidden="true">
           <path fill="currentColor" d="M4 36Q12 32 14 26L8 18Q16 17 21 21L29 14L33 6L41 8Q54 2 65 7L54 10L61 11Q55 17 47 19L42 26L38 22Q26 24 20 29Q17 39 4 36Z"/>
@@ -53,7 +99,7 @@
           <path d="M21 24Q33 15 48 13M48 8Q44 11 49 17" fill="none" stroke="#0d3843" stroke-width="1.7"/>
           <path fill="#ff917a" d="M0 42Q16 37 30 35T61 25Q54 34 36 38T0 42M30 44Q47 39 61 35Q52 43 30 44"/>
         </svg>
-        <div>石狩川<small>ISHIKARI RIVER</small></div>
+        <div>石狩川</div>
       </div>
       <div class="select-heading">
         <span lang="en">SALMON SELECT</span>
@@ -81,7 +127,7 @@
           <svg viewBox="0 0 54 38" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none">
             <path d="M1 21h52M1 17h6Q27-12 47 17h6M4 21v6m46-6v6M11 12v9m32-9v9M18 6v15m18-15v15M27 3v18M2 30q6 4 12 0t12 0 12 0 12 0M6 35q4 2 8 0m12 0q6 3 12 0"/>
           </svg>
-          <div><small>北海道・石狩川　／　9月の朝</small><strong>遡上レース　旭橋から石狩岳の源流へ</strong></div>
+          <div><small>北海道・石狩川　／　9月の朝</small><strong>旭橋から石狩岳の源流へ</strong></div>
         </div>
         <button class="primary" id="start" disabled>
           <span>読み込み中</span>
@@ -96,7 +142,8 @@
       <div id="signal" role="status" aria-live="polite" hidden></div>
       <div class="grid-guide" id="grid-guide">
         <span class="desktop-guide"><kbd>W</kbd> または <kbd>↑</kbd> 長押しでスタート</span>
-        <span class="touch-guide">↑ または 加速 を長押しでスタート</span>
+        <span class="pad-guide">RT / R2 長押しでスタート</span>
+        <span class="touch-guide">自動でスタート</span>
       </div>
       <div class="message glass" id="message" role="status" aria-live="polite" hidden></div>
       <div class="keys glass" aria-label="キーボード操作">
@@ -105,15 +152,18 @@
         <span><kbd>E</kbd> / 左クリック長押しで潜水</span>
         <span><kbd>Space</kbd> ジャンプ</span>
       </div>
+      <div class="keys glass pad-guide">左スティック 移動　RT / R2 加速　LT / L2 潜水　A / × ジャンプ</div>
+      <div id="burst" hidden>BURST</div>
+      <div id="found" hidden role="status"></div>
+      <div id="dish-guide" hidden></div>
       <div class="touch" aria-label="タッチ操作">
         <div class="touch-steer">
           <button class="glass" id="touch-left" aria-label="左へ泳ぐ">←</button>
-          <button class="glass" id="touch-forward" aria-label="前へ泳ぐ">↑</button>
           <button class="glass" id="touch-right" aria-label="右へ泳ぐ">→</button>
         </div>
         <div class="touch-actions">
-          <button class="glass" id="touch-boost">加速</button>
           <button class="primary" id="touch-jump">跳ぶ</button>
+          <button class="glass" id="touch-dive">潜水</button>
         </div>
       </div>
     </div>
@@ -121,10 +171,13 @@
     <section class="finish" id="finish" aria-labelledby="finish-title" hidden>
       <div class="result-label">RACE RESULT</div>
       <h2 id="finish-title" tabindex="-1">命をつなぐ</h2>
-      <div class="spawned">石狩川の源流で産卵を終えました</div>
       <p id="result-time"></p>
-      <button class="primary" id="again"><span>再レース</span><span aria-hidden="true">→</span></button>
-      <button class="glass" id="finish-choose">サケを選び直す</button>
+      <ol id="standings"></ol>
+      <button class="primary" id="continue">次へ</button>
+    </section>
+    <section id="unlocks" hidden aria-label="新しい料理">
+      <small>COLLECTION</small><h2>図鑑に登録しました</h2>
+      <div id="new-dishes"></div><p id="saved"></p><button class="primary" data-home>ホームへ</button>
     </section>
 
     <section class="death" id="death" hidden aria-labelledby="death-title">
@@ -132,11 +185,31 @@
       <div class="death-actions">
         <button class="glass" id="death-retry">再レース <kbd>R</kbd></button>
         <button class="glass" id="death-choose">サケを選び直す</button>
+        <button class="glass" data-home>ホームへ</button>
       </div>
     </section>
 
+    <dialog id="app-info" class="glass" aria-labelledby="app-name">
+      <form method="dialog"><button class="glass" aria-label="閉じる">×</button></form>
+      <img src="/icons/icon-192.png" width="84" height="84" alt="">
+      <h2 id="app-name">石狩川</h2>
+      <p id="install-guide"></p>
+      <button id="install" class="primary" hidden>インストール</button>
+      <div id="offline">
+        <strong>オフラインプレイ</strong>
+        <p id="offline-status" role="status"></p>
+        <progress id="offline-progress" aria-label="ゲームの保存状況" max="100" hidden></progress>
+        <button id="save-app" class="glass" hidden>この端末に保存</button>
+      </div>
+    </dialog>
+
     <dialog id="credits" class="glass" aria-labelledby="credits-title">
       <h2 id="credits-title">参考資料・出典</h2>
+      <button id="close-credits" class="glass">閉じる</button>
+      <h3>サケの雑学・料理図鑑</h3>
+      <p><a href="https://www.adfg.alaska.gov/index.cfm?adfg=chumsalmon.main" target="_blank" rel="noreferrer">アラスカ州魚類狩猟局・シロザケ</a> ／ 国旗・地域旗 <a href="https://flagpedia.net/" target="_blank" rel="noreferrer">Flagpedia</a> ／ タイトル背景はAI生成。地域は料理のスタイルや提供例を示します。</p>
+      <p>料理はWikimedia Commonsの実写写真を使用し、表示範囲を料理の輪郭に合わせています。各写真と切り抜きには下記の個別ライセンスが適用されます。</p>
+      <details id="photo-sources"><summary>料理写真の作者とライセンス</summary><ol></ol></details>
       <h3>環境音・効果音</h3>
       <p><a href="https://github.com/LuminaBench/lumina-sfx" target="_blank" rel="noreferrer">Lumina SFX</a> で流水、水しぶき、泡、ヒグマとカラスの声を制作しました。<a href="./sfx/manifest.json" target="_blank" rel="noreferrer">録音素材とクレジット</a></p>
       <h3>水面・水中表現</h3>
@@ -166,6 +239,6 @@
       <form method="dialog"><button class="glass">閉じる</button></form>
     </dialog>
   </main>
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/start.js"></script>
 </body>
 </html>

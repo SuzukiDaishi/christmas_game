@@ -12,6 +12,8 @@ export const RUN_UP = 15;
 export const SAFE_START = SECOND_FALL - RUN_UP;
 export const DIVE_SPEED = 0.75;
 export const SUBMERGED = 0.4;
+export const BURST_SECONDS = 0.5;
+export const BURST_SPEED = 11.5;
 export const THIRD_FALL = SECOND_FALL + 228;
 export const FALLS = [FALL, SECOND_FALL, THIRD_FALL];
 // Both the prompt and the collision check refer to the same takeoff zone.
@@ -211,6 +213,9 @@ export function makePlayer() {
     speed: 0,
     vy: 0,
     dive: 0,
+    burst: 0,
+    foodBoost: 0,
+    landingBoost: false,
     breaching: false,
     slowed: 0,
     jumpAge: 0,
@@ -264,6 +269,9 @@ export function advancePlayer(player, controls, dt) {
     player.attemptingFall = remaining <= takeoffZone(FALL).far;
     player.jumpLip = player.attemptingFall ? lip : null;
     player.jumpingAtLip = canClearFall(lip, player.s, runUp);
+    const boosted = player.breaching && (!player.plan || controls.allowBurst);
+    player.landingBoost = boosted && player.jumpingAtLip;
+    if (boosted && !player.attemptingFall) player.burst = BURST_SECONDS;
     player.vy = player.jumpingAtLip ? 7.8 + 0.24 * Math.max(0, remaining - 3.9) : 5.05 + 2.5 * momentum;
     if (player.dive > 0) {
       // Pay for the submerged part of the trajectory, then gain up to
@@ -277,7 +285,14 @@ export function advancePlayer(player, controls, dt) {
   player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
 
   const backstop = FALLS.findLast((ledge) => player.s >= ledge) ?? START - 2;
-  let nextS = Math.max(backstop, player.s + player.speed * dt);
+  // Integrate only the active fraction of the step. The extra displacement
+  // must never qualify as a run-up or change the trajectory over a lip.
+  if (uncontrolled || player.attemptingFall) player.burst = player.foodBoost = 0;
+  const extraDistance = Math.max(0, BURST_SPEED - player.speed) * Math.min(dt, player.burst)
+    + 1.8 * Math.min(dt, player.foodBoost);
+  player.burst = Math.max(0, player.burst - dt);
+  player.foodBoost = Math.max(0, player.foodBoost - dt);
+  let nextS = Math.max(backstop, player.s + player.speed * dt + extraDistance);
   // Carry a swimmer with the bend and the narrowing channel. Steering remains
   // relative to the current, so a forward stroke follows the river.
   const width = riverHalfWidth(player.s);
@@ -334,6 +349,8 @@ export function advancePlayer(player, controls, dt) {
     }
     player.airborne = false;
     if (player.attemptingFall && player.s < player.jumpLip) player.notice = 2.8;
+    if (player.landingBoost && player.s >= player.jumpLip && !uncontrolled) player.burst = BURST_SECONDS;
+    player.landingBoost = false;
     player.jumpingAtLip = false;
     player.attemptingFall = false;
     player.vy = 0;

@@ -3,20 +3,28 @@ import { createCalls, playCall } from './calls.js';
 import { SpatialMixer } from './spatial-audio.js';
 import { CASCADES, FALLS, FALL_HALF_WIDTH, THIRD_FALL, raceTimeScale, riverCenter, waterLevel } from './route.js';
 
-const files = [
+const effects = [
   'river-left', 'river-right', 'bubbles', 'wake', 'cascade',
   'splash-a', 'splash-b', 'splash-c', 'bear', 'crow-a', 'crow-b', 'crow-c',
 ];
 
+// The MP3 wraps 125 ms of the opposite end onto each side of the 44-bar
+// master. Loop inside that padding to keep codec silence out of the seam.
+const loopStart = 0.125;
+const raceMusic = { music: true, reverb: true, loopStart, loopEnd: loopStart + 44 * 4 * 60 / 134 };
+
 async function loadSounds(context, clips) {
-  await Promise.all(files.map(async name => {
+  const files = effects.map(name => [name, new URL('sfx/' + name + '.wav', document.baseURI)]);
+  files.push(['race', new URL('./lace-game-pulse-clean.mp3', import.meta.url)]);
+  files.push(['piano', new URL('./headwaters.wav', import.meta.url)]);
+  await Promise.all(files.map(async ([name, url]) => {
     try {
-      const response = await fetch(new URL('sfx/' + name + '.wav', document.baseURI));
+      const response = await fetch(url);
       if (!response.ok) throw new Error(String(response.status));
       clips[name] = await context.decodeAudioData(await response.arrayBuffer());
     } catch (error) {
       // A single failed request should not silence the remaining cues.
-      console.warn('効果音を読み込めませんでした', name, error);
+      console.warn('音声を読み込めませんでした', name, error);
     }
   }));
 }
@@ -59,6 +67,7 @@ export class RiverAudio {
     this.loops.clear();
     this.bears.clear();
     this.bird = null;
+    this.piano = null;
     this.wet = false;
   }
 
@@ -105,10 +114,10 @@ export class RiverAudio {
     voice.level = level;
   }
 
-  stopLoop(key) {
+  stopLoop(key, options) {
     const voice = this.loops.get(key);
     if (!voice) return;
-    this.mixer.stop(voice);
+    this.mixer.stop(voice, options);
     this.loops.delete(key);
   }
 
@@ -183,7 +192,18 @@ export class RiverAudio {
     this.water(race, camera, wet);
     this.predators(race);
     this.playSplashes(camera);
-    const ending = race.phase === 'dead' || race.phase === 'finished';
-    this.mixer.update(camera, wet, this.muted ? 0 : ending ? 0.19 : 1);
+    const dead = race.phase === 'dead';
+    if (race.phase === 'racing') this.loop('race', 'race', null, 0.36, raceMusic);
+    else this.stopLoop('race', { ringOut: dead && !this.muted });
+    const spawning = race.phase === 'spawning';
+    if (spawning && !this.piano && this.clips.piano) {
+      // Follow the player's crossing time even if the frame or decode was late.
+      this.piano = this.mixer.play(this.clips.piano, null, {
+        music: true, bypassWater: true, level: 0.5, offset: race.player.spawn.age,
+      });
+    }
+    // Duck the river independently of the death reverb and the final piano note.
+    const effectsLevel = dead || race.phase === 'finished' ? 0.19 : spawning && this.piano ? 0.45 : 1;
+    this.mixer.update(camera, wet, this.muted ? 0 : 1, effectsLevel);
   }
 }

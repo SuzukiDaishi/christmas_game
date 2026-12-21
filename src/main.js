@@ -29,6 +29,7 @@ import {
   RURAL_START,
   FOREST_START,
   formatTime,
+  finishStandings,
   positionInRace,
 } from './race.js';
 import {
@@ -51,7 +52,10 @@ import {
   START,
   waterLevel,
 } from './route.js';
-import './style.css';
+import { createCelebration } from './celebration.js';
+import { bankDishes, dishGuide, placeDishes } from './collection.js';
+import { dishes } from './dishes.js';
+import { known, reveal, tint } from './museum.js';
 
 const byId = (name) => document.getElementById(name);
 const ui = Object.fromEntries(
@@ -84,7 +88,8 @@ const ui = Object.fromEntries(
     'death',
     'finish',
     'finish-title',
-    'again',
+    'continue',
+    'unlocks',
   ].map((name) => [name, byId(name)]),
 );
 
@@ -140,6 +145,12 @@ if (sourcePractice) {
 }
 const lowQuality = quality === 'low' || (quality !== 'high' && matchMedia('(pointer: coarse)').matches);
 
+const mobile = matchMedia('(pointer: coarse)');
+let controller = () => ({});
+let pendingDiveJump = false;
+let capturedBreach = false;
+let backingUp = false;
+let lastBag = 0;
 let mode = 'loading';
 let race = newRace();
 let player = race.player;
@@ -169,13 +180,11 @@ let sideView = 1;
 let lastX = 0;
 let lastS = firstMetre;
 
-ui['credits-button'].addEventListener('click', () => {
-  clearInput();
-  ui.credits.showModal();
-});
+ui['credits-button'].addEventListener('click', clearInput);
 
 function clearInput() {
   held.clear();
+  pendingDiveJump = capturedBreach = false;
   for (const [button] of captured.values()) button.classList.remove('pressed');
   captured.clear();
 }
@@ -187,7 +196,9 @@ function setMode(next) {
   ui.game.dataset.mode = next;
   ui.game.classList.remove('spawning');
   const playing = next === 'playing';
-  ui.intro.hidden = playing || next === 'complete' || next === 'dead';
+  ui.intro.hidden = next !== 'intro';
+  byId('back-home').hidden = next !== 'intro';
+  ui.unlocks.hidden = next !== 'unlocks';
   ui.death.hidden = next !== 'dead';
   if (next === 'dead') byId('death-title').focus();
   ui.route.hidden = !playing;
@@ -199,7 +210,7 @@ function setMode(next) {
   if (next === 'complete') {
     const rank = positionInRace(race);
     ui['result-time'].textContent = rank + '位 / 5体　　' + formatTime(race.time);
-    ui['finish-title'].focus();
+    ui.continue.focus();
   }
 }
 
@@ -213,12 +224,26 @@ function setView(underwater) {
 function readControls() {
   const active = (...keys) =>
     keys.some((key) => held.has(key) || [...captured.values()].some(([, action]) => action === key));
-  const touchBoost = active('Boost');
+  const pad = controller();
+  if (player.jumpBuffer <= 0) capturedBreach = false;
+  const touchBoost = mobile.matches;
+  const remaining = nextFall(player.s) - player.s;
+  // A touch player has no reverse key. Back out of a missed jump far
+  // enough to reach the required speed again, including underwater.
+  if ((touchBoost || pad.connected) && !player.airborne && remaining < 2 &&
+      (player.notice > 0 || player.speed < 0)) backingUp = true;
+  if (remaining >= 11) backingUp = false;
+  if (pendingDiveJump && player.dive >= SUBMERGED && !player.airborne) {
+    player.jumpBuffer = .16;
+    capturedBreach = true;
+    pendingDiveJump = false;
+  }
+  const manual = Number(active('KeyD','ArrowRight')) - Number(active('KeyA','ArrowLeft'));
   return {
-    forward: Number(active('KeyW', 'ArrowUp') || touchBoost) - Number(active('KeyS', 'ArrowDown')),
-    sideways: Number(active('KeyD', 'ArrowRight')) - Number(active('KeyA', 'ArrowLeft')),
-    boost: active('ShiftLeft', 'ShiftRight') || touchBoost,
-    dive: active('KeyE'),
+    forward: backingUp ? -1 : Number(active('KeyW', 'ArrowUp') || touchBoost || pad.forward) - Number(active('KeyS', 'ArrowDown')),
+    sideways: manual || pad.x || 0,
+    boost: active('ShiftLeft', 'ShiftRight') || touchBoost || !!pad.forward,
+    dive: active('KeyE') || !!pad.dive || pendingDiveJump || (capturedBreach && player.jumpBuffer > 0),
   };
 }
 
@@ -241,9 +266,8 @@ addEventListener('keyup', (event) => held.delete(event.code));
 
 for (const [id, key] of [
   ['touch-left', 'KeyA'],
-  ['touch-forward', 'KeyW'],
+  ['touch-dive', 'KeyE'],
   ['touch-right', 'KeyD'],
-  ['touch-boost', 'Boost'],
   ['view', 'KeyE'],
   ['river', 'KeyE'],
 ]) {
@@ -256,6 +280,12 @@ for (const [id, key] of [
     captured.set(event.pointerId, [button, key]);
     button.classList.add('pressed');
   });
+  if (id === 'touch-dive') button.addEventListener('pointermove', event => {
+    if (!captured.has(event.pointerId) || event.clientY > button.getBoundingClientRect().top - 3) return;
+    captured.delete(event.pointerId);
+    button.classList.remove('pressed');
+    if (!player.airborne) pendingDiveJump = true;
+  });
   const release = (event) => {
     captured.delete(event.pointerId);
     if (![...captured.values()].some(([active]) => active === button)) button.classList.remove('pressed');
@@ -266,7 +296,7 @@ for (const [id, key] of [
 }
 
 byId('touch-jump').addEventListener('pointerdown', (event) => {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || mode !== 'playing') return;
   event.preventDefault();
   player.jumpBuffer = 0.16;
 });
@@ -308,6 +338,30 @@ function updateHud() {
   const onGrid = race.phase === 'grid' || race.phase === 'countdown';
   ui.rank.textContent = onGrid ? '–' : String(positionInRace(race));
   ui.timer.textContent = formatTime(race.time);
+  byId('collected').textContent = '料理 ' + race.bag.length + '/' + race.pickups.length;
+  const pad = controller();
+  ui.game.classList.toggle('with-pad', !!pad.connected && !mobile.matches);
+  const guide = race.phase === 'racing' && dishGuide(race);
+  const marker = byId('dish-guide');
+  marker.hidden = !guide;
+  if (guide) {
+    const arrow = guide.direction < 0 ? '↖' : guide.direction > 0 ? '↗' : '↑';
+    const label = arrow + '　料理まで ' + guide.distance + ' m';
+    if (marker.textContent !== label) marker.textContent = label;
+    marker.style.color = tint[guide.tier];
+  }
+  byId('burst').hidden = !(player.burst > 0 || player.foodBoost > 0);
+  ui.game.classList.toggle('boosting', player.burst > 0 || player.foodBoost > 0);
+  if (race.bag.length > lastBag) {
+    lastBag = race.bag.length;
+    const dish = race.bag.at(-1);
+    const found = byId('found');
+    found.textContent = '＋ ' + dish.name;
+    found.style.color = tint[dish.tier];
+    found.hidden = false;
+    const animation = found.animate([{opacity:1},{opacity:1,offset:.7},{opacity:0,transform:'translate(-50%,-14px)'}],{duration:1400});
+    animation.onfinish = () => { if (!found.getAnimations().length) found.hidden=true; };
+  }
   ui['grid-guide'].hidden = race.phase !== 'grid';
   const signal =
     race.phase === 'countdown'
@@ -358,8 +412,12 @@ function updateHud() {
     text = '少し下がって、もう一度助走しよう';
   } else if (zone && safe && !player.airborne) {
     text = toFall <= zone.far ? 'もっと加速して助走しよう'
-      : '加速して、残り' + Math.ceil(zone.near) + '〜' + Math.floor(zone.far) + 'mでジャンプ';
+      : (mobile.matches ? '残り' : '加速して、残り') + Math.ceil(zone.near) + '〜' + Math.floor(zone.far) + 'mでジャンプ';
+  } else if (race.phase === 'countdown') {
+    text = mobile.matches ? '「潜水」から「跳ぶ」へ滑らせて加速'
+      : pad.connected ? 'LT / L2 で潜って A / × で跳ぶと加速' : 'E で潜って Space で跳ぶと加速';
   }
+  if (backingUp) text = 'もう一度助走中…';
   if (ui.message.textContent !== text) ui.message.textContent = text;
   ui.message.classList.toggle('ready', ready);
   ui.message.classList.toggle('danger', !!targeted || nearby || player.thrown || player.carried);
@@ -693,6 +751,7 @@ function updateCamera(camera, dt) {
     cameraReady = false;
     inCut = cinematic;
   }
+  if (player.burst > 0 && !cinematic) fov += 8 * Math.min(1,player.burst*7);
   const ease = cameraReady ? 1 - Math.exp(-(cinematic ? 24 : 13) * dt) : 1;
   // Track world translation without lag. Damping only the relative offset
   // keeps the camera close at high swimming speeds.
@@ -721,7 +780,8 @@ function updateFish({ fish, phase }, swimmer, dt) {
   animateSwimmer(fish, spines.get(fish), swimmer, dt, race.time, phase.value, fan);
 }
 
-async function boot() {
+export async function boot({ audio, goHome, fail, controls }) {
+  controller = controls;
   const renderer = new THREE.WebGLRenderer({
     canvas: ui.river,
     alpha: true,
@@ -758,6 +818,7 @@ async function boot() {
     new GLTFLoader().loadAsync(ravenModel),
   ]);
   const water = addWater(scene, clock, lowQuality);
+  const celebration = createCelebration(scene);
   const showBirds = createBirdViews(scene, eagle.scene, raven.scene);
   const showBears = createBearView(scene, grizzly.scene, race.bears.length);
   const impacts = createImpacts(scene);
@@ -767,8 +828,11 @@ async function boot() {
   let rivals = [];
   let submersion = 0;
   let sound;
+  let winners = [];
+  let added = [];
+  let ceremonyAge = 0;
   function syncAudio() {
-    sound?.pause(document.hidden || ui.credits.open || mode === 'intro' || mode === 'error');
+    sound?.pause(document.hidden || ui.credits.open || !['playing','dead','complete'].includes(mode));
   }
   document.addEventListener('visibilitychange', syncAudio);
   ui['credits-button'].addEventListener('click', syncAudio);
@@ -778,7 +842,7 @@ async function boot() {
     if (!sound || ui.mute.hidden) return;
     sound.muted = !sound.muted;
     ui.mute.setAttribute('aria-pressed', String(sound.muted));
-    ui.mute.title = sound.muted ? '効果音をオンにする (M)' : '効果音をミュート (M)';
+    ui.mute.title = sound.muted ? '音楽と効果音をオンにする (M)' : '音楽と効果音をミュート (M)';
     if (!sound.muted) syncAudio();
   }
   ui.mute.addEventListener('click', toggleMute);
@@ -810,12 +874,18 @@ async function boot() {
     scene.add(...rivals.map((rival) => rival.fish));
     submersion = 0;
     race = newRace();
+    placeDishes(race, dishes, known);
+    celebration.reset(race.pickups);
+    backingUp = false;
+    byId('found').hidden = true;
+    lastBag = 0;
     player = race.player;
     ui.region.hidden = true;
     afterJump = boostView = 0;
     cameraReady = false;
     setView(false);
     clearInput();
+    if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
     setMode('playing');
     ui.mute.hidden = !sound;
     syncAudio();
@@ -830,6 +900,7 @@ async function boot() {
     ui.game.classList.remove('cinematic');
     removeRivals();
     setMode('intro');
+    ui.start.focus({preventScroll:true});
     ui.mute.hidden = true;
     sound?.reset({ immediate: true });
     syncAudio();
@@ -841,9 +912,9 @@ async function boot() {
     // without usable audio can still run the whole race.
     if (!sound && window.AudioContext) {
       try {
-        sound = new RiverAudio(new AudioContext());
+        sound = new RiverAudio(audio ?? new AudioContext());
       } catch (error) {
-        console.warn('効果音を開始できませんでした', error);
+        console.warn('音声を開始できませんでした', error);
       }
     }
     const fish = picker.take();
@@ -853,12 +924,12 @@ async function boot() {
     restart();
   }
   ui.restart.addEventListener('click', restart);
-  ui.again.addEventListener('click', restart);
+  ui.continue.addEventListener('click', advanceCeremony);
   byId('death-retry').addEventListener('click', restart);
   byId('death-choose').addEventListener('click', choose);
   addEventListener('keydown', (event) => handleRaceKey(event, restart));
   ui.choose.addEventListener('click', choose);
-  byId('finish-choose').addEventListener('click', choose);
+
   ui.start.addEventListener('click', startSelected);
   addEventListener('keydown', (event) => {
     if (mode !== 'intro' || ui.credits.open || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -873,15 +944,7 @@ async function boot() {
       if (!event.repeat) startSelected();
     }
   });
-  const showError = (error) => {
-    console.error(error);
-    setMode('error');
-    syncAudio();
-    ui.start.querySelector('span').textContent = '読み込み直す';
-    ui.start.disabled = false;
-    ui['load-error'].textContent = '3D画面を表示できませんでした。再読み込みしてください。';
-    ui['load-error'].hidden = false;
-  };
+  const showError = fail;
   ui.river.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     renderer.setAnimationLoop(null);
@@ -891,7 +954,17 @@ async function boot() {
   function frame(now) {
     const dt = previousFrame ? Math.min(0.16, (now - previousFrame) / 1000) : 1 / 60;
     previousFrame = now;
+    if (!['intro','playing','complete','dead','unlocks'].includes(mode)) return;
     const paused = document.hidden || ui.credits.open;
+    if (mode === 'unlocks') {
+      if (!paused) ceremonyAge += dt;
+      if (ceremonyAge > 3.5 + added.length*.55 && !race.storageError) goHome();
+      return;
+    }
+    if (mode === 'complete' && !paused) {
+      ceremonyAge += dt;
+      if (ceremonyAge > 8.5) { advanceCeremony(); return; }
+    }
     let elapsed = paused ? 0 : dt;
     if (mode === 'intro') {
       swimTime.value += elapsed * 2.45;
@@ -924,7 +997,7 @@ async function boot() {
         setMode('dead');
       } else if (events.complete) {
         clearInput();
-        setMode('complete');
+        showAwards();
       }
       updateHud();
     }
@@ -939,12 +1012,20 @@ async function boot() {
     clock.value += elapsed;
     showBears(race.bears, clock.value, elapsed, splash);
     showBirds(race.eagle, clock.value);
-    updateFish(playerModel, player, elapsed);
-    rivals.forEach((rival, i) => updateFish(rival, race.opponents[i], elapsed));
-    impacts.update(player, playerModel.fish, elapsed);
-    rivals.forEach((rival, i) => impacts.update(race.opponents[i], rival.fish, elapsed));
-    updateCamera(camera, dt);
-    updateTags(camera);
+    const complete = mode === 'complete';
+    celebration.update(race,clock.value,complete);
+    if (complete) {
+      winners.forEach((fish,i) => spines.get(fish).bend(clock.value*3+i,.024,0,false,
+        {beat:clock.value*4, load:.12,roll:0}));
+      celebration.awards(camera,ceremonyAge,winners);
+    } else {
+      updateFish(playerModel, player, elapsed);
+      rivals.forEach((rival, i) => updateFish(rival, race.opponents[i], elapsed));
+      impacts.update(player, playerModel.fish, elapsed);
+      rivals.forEach((rival, i) => impacts.update(race.opponents[i], rival.fish, elapsed));
+      updateCamera(camera, dt);
+      updateTags(camera);
+    }
     const currentlyWet = camera.position.y < waterLevel(-camera.position.z) - 0.022;
     submersion = inCut ? 0 : smooth(submersion, currentlyWet ? 1 : 0, 10.5, dt);
     if (!paused) sound?.update(race, camera, submersion);
@@ -961,19 +1042,54 @@ async function boot() {
     renderer.render(scene, camera);
   }
 
-  choose();
-  frame(performance.now());
+  function showAwards() {
+    const results = finishStandings(race);
+    added = bankDishes(race,known);
+    ceremonyAge = 0;
+    const list = byId('standings');
+    list.replaceChildren();
+    winners = [];
+    results.forEach((swimmer,i)=>{
+      const mine = swimmer === player;
+      const fish = mine ? playerModel.fish : rivals[swimmer.index].fish;
+      fish.visible = false;
+      if (i < 3 && swimmer.finishTime != null) winners.push(fish);
+      const li = document.createElement('li');
+      if (mine) li.classList.add('mine');
+      const who = mine ? 'YOU' : 'CPU ' + (swimmer.index+1);
+      const finish = swimmer.finishTime != null;
+      const result = finish ? formatTime(swimmer.finishTime) : 'DNF';
+      for (const value of [finish ? i+1 : '—',who,fish.name,result]) {
+        const part = document.createElement('span');
+        part.textContent = value;
+        li.append(part);
+      }
+      list.append(li);
+    });
+    ui.continue.textContent = added.length ? '図鑑に登録　→' : 'ホームへ　→';
+    setMode('complete');
+  }
+  function advanceCeremony() {
+    if (mode !== 'complete') return;
+    if (!added.length) return goHome();
+    ceremonyAge = 0;
+    setMode('unlocks');
+    reveal(added,race.storageError);
+    ui.unlocks.querySelector('button').focus();
+    syncAudio();
+  }
   renderer.setAnimationLoop(frame);
   ui.start.querySelector('span').textContent = 'スタート地点へ';
   ui.start.disabled = false;
+  return {
+    jump() { if (mode === 'playing') player.jumpBuffer = .12; },
+    menu(next) {
+      if (next === 'intro') return choose();
+      clearInput();
+      ui.mute.hidden = true;
+      ui.game.classList.remove('cinematic','boosting');
+      setMode(next);
+      syncAudio();
+    },
+  };
 }
-
-boot().catch((error) => {
-  console.error(error);
-  setMode('error');
-  ui.start.querySelector('span').textContent = '読み込み直す';
-  ui.start.disabled = false;
-  ui['load-error'].textContent =
-    'モデルや3D画面の読み込みに失敗しました。WebGL 2対応のブラウザーで再読み込みしてください。';
-  ui['load-error'].hidden = false;
-});

@@ -1,6 +1,7 @@
 import { advanceEagle, createEagle, ruralFlights, forestFlights, threatenedByBird } from './eagle.js';
 import { advanceHunt, createBears } from './hunt.js';
 import { MathUtils } from 'three';
+import { collectNearby } from './collection.js';
 import {
   advanceFrame,
   advancePlayer,
@@ -123,10 +124,18 @@ function steer(cpu, race) {
     (lane !== -1 || cpu.s > FALL) &&
     race.bears.some((bear) => bear.phase === 'swipe' && bear.target === cpu && bear.age >= 0.14);
   if (!cpu.airborne && (dodge || (distance <= jump && canClearFall(lip, cpu.s, cpu.speed)))) cpu.jumpBuffer = 0.12;
+  // Only one rival ever converts an evasive dive into a burst, at most once.
+  const dive = evadeBird(cpu, race.eagle);
+  const allowBurst = lane === 1 && !cpu.usedBurst && !dive && cpu.dive > SUBMERGED + .04
+    && cpu.s > SECOND_FALL && distance > 28 && !cpu.airborne && !cpu.jumpBuffer;
+  if (allowBurst) {
+    cpu.usedBurst = true;
+    cpu.jumpBuffer = .12;
+  }
   return {
     forward: 1,
     stroke,
-    dive: evadeBird(cpu, race.eagle),
+    dive, allowBurst,
     sideways: MathUtils.clamp((target - cpu.x) * 0.75, -0.8, 0.8),
   };
 }
@@ -233,6 +242,7 @@ export function advanceRace(race, controls, seconds, splash) {
       race.eagle = race.flights.shift();
     }
     if (!player.dead) advanceEagle(race.eagle, race, dt, splash);
+    collectNearby(race);
     if (player.dead) race.phase = 'dead';
     if (complete) {
       settle(player, crossing(race.time, dt, before, player.s));
@@ -247,6 +257,23 @@ export function advanceRace(race, controls, seconds, splash) {
   }
   events.elapsed += waiting;
   return events;
+}
+
+// Continue the same simulation without drawing frames or advancing the
+// player's stopwatch. A stranded swimmer is DNF, never given a guessed time.
+export function finishStandings(race) {
+  if (race.phase !== 'finished') return [];
+  const end = race.time;
+  const dt = 1 / 120;
+  const pending = () => race.opponents.some(f => !f.dead && f.finishTime == null);
+  for (let step = 0; pending() && step < 240 / dt; step++) {
+    for (const cpu of race.opponents) swimOpponent(cpu, race, dt);
+    advanceHunt(race.bears, race.racers, dt);
+    advanceEagle(race.eagle, race, dt);
+    race.time += dt;
+  }
+  race.time = end;
+  return [...race.racers].sort((a, b) => (a.finishTime ?? Infinity) - (b.finishTime ?? Infinity));
 }
 
 export function formatTime(t) {

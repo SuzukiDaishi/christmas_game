@@ -1,0 +1,109 @@
+const el = id => document.getElementById(id);
+const app = el('app-info');
+const install = el('install');
+const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)');
+const installed = () => standalone.matches || navigator.standalone === true;
+const production = import.meta.env.PROD;
+let installPrompt;
+let worker;
+
+// Suppress selection on game surfaces, including the overlay dialogs. Leave
+// scrolling, links, assistive focus and the browser's own shortcuts intact.
+for (const type of ['selectstart', 'copy', 'cut', 'dragstart', 'contextmenu']) {
+  document.addEventListener(type, event => {
+    if (event.target === document || event.target === document.body ||
+        event.target === document.documentElement || el('game').contains(event.target)) {
+      event.preventDefault();
+    }
+  });
+}
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+      ['a', 'c', 'x'].includes(event.key.toLowerCase())) event.preventDefault();
+});
+
+function updateGuide() {
+  const guide = el('install-guide');
+  install.hidden = installed() || !installPrompt;
+  guide.hidden = installed() || !install.hidden;
+  guide.textContent = apple
+    ? 'Safariの共有メニューで「ホーム画面に追加」を選んでください。'
+    : '対応ブラウザのメニューから「インストール」または「ホーム画面に追加」を選んでください。';
+  el('open-app').hidden = false;
+}
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  if (!production) return;
+  installPrompt = event;
+  updateGuide();
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  updateGuide();
+  saveGame();
+  app.close();
+});
+standalone.addEventListener('change', updateGuide);
+install.onclick = async () => {
+  const prompt = installPrompt;
+  if (!prompt) return;
+  installPrompt = null;
+  try { await prompt.prompt(); } finally { updateGuide(); }
+};
+el('open-app').onclick = () => {
+  if (!production) {
+    location.assign('./docs/?app');
+    return;
+  }
+  app.showModal();
+  worker?.postMessage('ishikari-check');
+};
+
+function showOffline({ state, bytes, total }) {
+  const progress = el('offline-progress');
+  const save = el('save-app');
+  const percent = Math.floor(bytes * 100 / total);
+  const size = Math.ceil(total / 1e6);
+  const messages = {
+    idle: '初回プレイ時に自動保存します。約' + size + ' MB',
+    saving: '保存中　' + percent + '%',
+    ready: '保存済みです。通信がなくても遊べます。',
+    error: '保存できませんでした。通信状態と空き容量を確認してください。',
+    unavailable: 'この環境ではオフライン保存を利用できません。',
+  };
+  el('offline-status').textContent = messages[state];
+  clearTimeout(checkTimeout);
+  el('open-app').classList.toggle('ready', state === 'ready');
+  progress.hidden = state !== 'saving';
+  progress.value = percent || 0;
+  save.hidden = state !== 'idle' && state !== 'error';
+  save.textContent = state === 'error' ? 'もう一度保存' : '今すぐ保存';
+}
+
+let checkTimeout;
+let requested = false;
+export function saveGame() {
+  requested = true;
+  worker?.postMessage('ishikari-save');
+}
+el('save-app').onclick = saveGame;
+el('offline').hidden = !production;
+updateGuide();
+
+async function register() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) throw new Error('No worker');
+  navigator.serviceWorker.addEventListener('message', event => {
+    if (event.data?.type === 'ishikari-status') showOffline(event.data);
+  });
+  await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+  worker = (await navigator.serviceWorker.ready).active;
+  worker.postMessage(requested || installed() ? 'ishikari-save' : 'ishikari-check');
+}
+if (production) {
+  if (new URLSearchParams(location.search).has('app')) app.showModal();
+  el('offline-status').textContent = '保存状況を確認しています…';
+  checkTimeout = setTimeout(() => showOffline({state:'unavailable'}), 30000);
+  register().catch(() => showOffline({state:'unavailable'}));
+}

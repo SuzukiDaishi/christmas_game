@@ -44,6 +44,22 @@ function lowpass(context) {
   return filter;
 }
 
+// Independent reflections in each ear, with a progressively darker decay.
+function hallImpulse(context) {
+  const rate = context.sampleRate;
+  const impulse = context.createBuffer(2, 3 * rate, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    let noise = 0;
+    for (let i = 0; i < data.length; i++) {
+      const fade = 1 - i / data.length;
+      noise += (2 * Math.random() - 1 - noise) * (0.1 + 0.4 * fade * fade);
+      data[i] = noise * fade ** 2.7;
+    }
+  }
+  return impulse;
+}
+
 // One mixer per audio context. Data-only events use fixed world points,
 // while actors can be passed by reference and followed throughout a sound.
 export class SpatialMixer {
@@ -80,6 +96,7 @@ export class SpatialMixer {
   }
 
   scheduleRate(voice, now) {
+    if (voice.options.music) return;
     const rate = voice.source.playbackRate;
     const base = voice.options.rate ?? 1;
     rate.cancelScheduledValues(now);
@@ -98,6 +115,23 @@ export class SpatialMixer {
     for (const voice of this.voices) this.scheduleRate(voice, now);
   }
 
+  // Feed the hall during the race so even a death in a rest catches the
+  // preceding chord. Only the return is silent until the music stops.
+  musicReverb(input) {
+    const { context } = this;
+    const lowCut = context.createBiquadFilter();
+    lowCut.type = 'highpass';
+    lowCut.frequency.value = 150;
+    const hall = context.createConvolver();
+    this.impulse ??= hallImpulse(context);
+    hall.buffer = this.impulse;
+    const tone = lowpass(context);
+    const level = context.createGain();
+    level.gain.value = 0;
+    input.connect(lowCut).connect(hall).connect(tone).connect(level).connect(this.master);
+    return { tone, level };
+  }
+
   play(buffer, point, options = {}) {
     if (!buffer) return null;
     const { context } = this;
@@ -107,11 +141,18 @@ export class SpatialMixer {
     const filter = point ? lowpass(context) : null;
     source.buffer = buffer;
     source.loop = !!options.loop;
+    // Fractional loop points make Web Audio interpolate differently on each pass.
+    const { sampleRate } = context;
+    if (options.loopStart != null) source.loopStart = Math.round(options.loopStart * sampleRate) / sampleRate;
+    if (options.loopEnd != null) source.loopEnd = Math.round(options.loopEnd * sampleRate) / sampleRate;
     volume.gain.value = 0;
     panner.pan.value = options.pan ?? 0;
     const tail = filter ? source.connect(filter) : source;
-    tail.connect(volume).connect(panner).connect(options.submerged ? this.underwater : this.surface);
+    // Race music follows the surface filter even though its tempo stays fixed.
+    const bus = options.bypassWater ? this.master : options.submerged ? this.underwater : this.surface;
+    tail.connect(volume).connect(panner).connect(bus);
     const voice = { source, point, options, filter, panner, volume, level: options.level ?? 1, fresh: true };
+    if (options.reverb) voice.reverb = this.musicReverb(volume);
     this.scheduleRate(voice, context.currentTime);
     this.voices.add(voice);
     source.onended = () => {
@@ -121,11 +162,11 @@ export class SpatialMixer {
       volume.disconnect();
       panner.disconnect();
     };
-    source.start(context.currentTime + (options.delay ?? 0), options.offset ?? 0);
+    source.start(context.currentTime + (options.delay ?? 0), options.offset ?? source.loopStart ?? 0);
     return voice;
   }
 
-  stop(voice, immediate = false) {
+  stop(voice, { immediate = false, ringOut = false } = {}) {
     if (!this.voices.delete(voice)) return;
     // When returning to the picker the audio clock is about to freeze.
     // Disconnect now so a queued fade cannot play on the next start.
@@ -135,26 +176,38 @@ export class SpatialMixer {
       return;
     }
     const now = this.context.currentTime;
+    if (ringOut && voice.reverb) {
+      // Keep the last audible perspective even if the death camera moves.
+      const { tone, level } = voice.reverb;
+      tone.frequency.value = Math.min(6500, this.surface.frequency.value);
+      level.gain.setTargetAtTime(1.15 * this.surfaceGain.gain.value, now, 0.018);
+      this.tail = level;
+    }
     voice.volume.gain.cancelScheduledValues(now);
-    voice.volume.gain.setTargetAtTime(0, now, 0.008);
-    voice.source.stop(now + 0.05);
+    voice.volume.gain.setTargetAtTime(0, now, ringOut ? 0.02 : 0.008);
+    voice.source.stop(now + (ringOut ? 0.08 : 0.05));
   }
 
   clear(immediate = false) {
-    for (const voice of this.voices) this.stop(voice, immediate);
+    for (const voice of this.voices) this.stop(voice, { immediate });
+    if (this.tail) {
+      if (immediate) this.tail.disconnect();
+      else this.tail.gain.setTargetAtTime(0, this.context.currentTime, 0.005);
+      this.tail = null;
+    }
     this.timeScale = 1;
     this.ramp = null;
     this.fresh = true;
   }
 
-  update(camera, depth, level = 1) {
+  update(camera, depth, level = 1, effectsLevel = 1) {
     const now = this.context.currentTime;
     const nyquist = this.context.sampleRate * 0.47;
     const water = immersionParams(depth);
     follow(this.master.gain, level, now, false, 0.055);
     follow(this.surface.frequency, Math.min(water.cutoff, nyquist), now, this.fresh, 0.045);
-    follow(this.surfaceGain.gain, water.surface, now, this.fresh);
-    follow(this.underwater.gain, water.underwater, now, this.fresh);
+    follow(this.surfaceGain.gain, water.surface * effectsLevel, now, this.fresh);
+    follow(this.underwater.gain, water.underwater * effectsLevel, now, this.fresh);
     this.fresh = false;
     camera.updateWorldMatrix(true, false);
     for (const voice of this.voices) {
