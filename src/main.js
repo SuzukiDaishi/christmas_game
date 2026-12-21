@@ -1260,7 +1260,7 @@ export async function boot({ audio, goHome, controls }) {
     }
     added = bankDishes(race,known);
     if (race.bag.length) {
-      dinner = prepareDinner(ui.dinner, race.bag, reducedMotion.matches);
+      dinner = prepareDinner(ui.dinner, race.bag, reducedMotion.matches, renderer, playerModel.fish);
       sound?.prepareDinner();
     }
     sound?.prepareAlbum(added.length);

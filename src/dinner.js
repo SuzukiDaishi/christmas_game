@@ -1,3 +1,4 @@
+import { DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene } from 'three';
 import { drawDish } from './museum.js';
 import { plateTime } from './collection.js';
 
@@ -7,15 +8,15 @@ export const FACE_CUT = 2.5;
 export const BLACKOUT = 5.5;
 export const DINNER_END = 6.5;
 
-// Positions in a landscape frame, transposed in portrait. The cutlery and
-// candle occupy the lower right and upper left corners respectively.
+// x/y in landscape, x/y in portrait, then diameter. Keep the center
+// clear for the player and leave the bottom right free for Skip.
 const settings = [
   [],
-  [[50,50,75]],
-  [[31,53,58], [69,47,58]],
-  [[50,50,56], [19,67,40], [81,33,40]],
-  [[36,28,41], [62,72,41], [27,72,41], [71,28,41]],
-  [[50,50,48], [27,73,37], [73,27,37], [22,32,35], [78,68,35]],
+  [[23,25,46,21,38]],
+  [[20,26,39,20,35], [84,64,57,81,33]],
+  [[19,28,29,20,33], [84,64,52,80,32], [15,78,71,20,33]],
+  [[19,28,28,20,33], [84,64,68,79,32], [15,77,29,81,33], [84,22,70,19,33]],
+  [[18,28,19,21,30], [84,64,68,79,32], [15,77,29,81,32], [84,22,81,20,30], [49,14,50,16,25]],
 ];
 
 function image(src, className) {
@@ -26,17 +27,52 @@ function image(src, className) {
   return img;
 }
 
-export function prepareDinner(root, bag, reduced) {
+// Borrow the river renderer for one frame before the podium is drawn. The
+// clone shares the player's skin and pose without moving the actual winner.
+function playerPlatter(renderer, fish) {
+  const platter = document.createElement('div');
+  platter.className = 'feast-platter';
+  const canvas = document.createElement('canvas');
+  canvas.width = 1000;
+  canvas.height = 400;
+  canvas.setAttribute('role','img');
+  canvas.setAttribute('aria-label', '大皿に盛られたあなたの' + fish.name);
+  const scene = new Scene();
+  const camera = new OrthographicCamera(-.7, .7, .28, -.28, .1, 10);
+  const pivot = new Group();
+  // Keep the entire fish above the swim shader's waterline.
+  camera.position.set(0, 1, 4);
+  pivot.position.y = 1;
+  const model = fish.clone();
+  model.visible = true;
+  model.position.set(0, 0, 0);
+  model.rotation.set(0, 0, fish.userData.previewRoll);
+  pivot.add(model);
+  pivot.rotation.set(fish.userData.fillet ? .24 : .06, Math.PI / 2, 0);
+  const key = new DirectionalLight(0xffefd1, 2.5);
+  key.position.set(-2, 4, 3);
+  const rim = new DirectionalLight(0xffdfb2, 2.4);
+  rim.position.set(1, 3, -2);
+  scene.add(pivot, key, rim, new HemisphereLight(0xfff9e8, 0xffe2c4, 1.7));
+  renderer.render(scene, camera);
+  canvas.getContext('2d').drawImage(renderer.domElement, 0, 0, canvas.width, canvas.height);
+  platter.append(image(new URL('./dinner/platter.webp', import.meta.url), ''), canvas);
+  return platter;
+}
+
+export function prepareDinner(root, bag, reduced, renderer, fish) {
   const table = root.querySelector('.feast-table');
   const closeup = root.querySelector('.feast-faces');
   const backdrop = image(new URL('./dinner/table.webp', import.meta.url), 'feast-cloth');
   const portrait = image(new URL('./dinner/smiles.webp', import.meta.url), 'feast-still');
   const plates = bag.map((dish, i) => {
-    const [x,y,size] = settings[bag.length][i];
+    const [x,y,px,py,size] = settings[bag.length][i];
     const place = document.createElement('div');
     place.className = 'feast-plate';
     place.style.setProperty('--x', x + '%');
     place.style.setProperty('--y', y + '%');
+    place.style.setProperty('--px', px + '%');
+    place.style.setProperty('--py', py + '%');
     place.style.setProperty('--size', size);
     const plate = image(new URL('./dinner/plate.webp', import.meta.url), '');
     const food = document.createElement('canvas');
@@ -51,6 +87,7 @@ export function prepareDinner(root, bag, reduced) {
     });
     return place;
   });
+  plates.push(playerPlatter(renderer, fish));
   table.replaceChildren(backdrop, ...plates);
   closeup.replaceChildren(portrait.cloneNode(), portrait);
   const video = document.createElement('video');
@@ -98,7 +135,7 @@ export function prepareDinner(root, bag, reduced) {
     if (shot === 'table') {
       table.style.opacity = reduced ? 1 : Math.min(1, (age - .4) / .23);
       plates.forEach((el, i) => {
-        const t = Math.max(0, Math.min(1, (age - plateTime(i) + .16) / .16));
+        const t = Math.max(0, Math.min(1, (age - plateTime(i, bag.length) + .16) / .16));
         el.style.opacity = reduced ? 1 : t;
         el.style.scale = reduced ? 1 : 1 + .15 * (1 - t);
       });

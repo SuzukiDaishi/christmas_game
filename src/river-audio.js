@@ -238,11 +238,13 @@ export class RiverAudio {
     }
     if (!this.platesScheduled && this.clips.setting) {
       this.platesScheduled = true;
-      for (let i = 0; i < count; i++) {
-        const delay = plateTime(i) - age;
+      for (let i = 0; i <= count; i++) {
+        const platter = i === count;
+        const delay = plateTime(i, count) - age;
         if (delay < 0) continue;
         this.mixer.play(this.clips.setting, null, {
-          delay, bypassWater:true, rate:[1,.93,1.06,.97,1.03][i], level:.56,
+          delay, bypassWater:true, rate:platter ? .76 : [1,.93,1.06,.97,1.03][i],
+          level:platter ? .75 : .56,
         });
       }
     }

@@ -166,13 +166,26 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   box-shadow:inset .14vmin .4vmin 1vmin #391a1188;z-index:1;
 }
 .feast-plate span {width:67%;}
+.feast-platter {
+  position:absolute;left:50%;top:52%;translate:-50% -50%;rotate:-11deg;
+  width:min(54vw,86vh);aspect-ratio:2;display:grid;place-items:center;
+  filter:drop-shadow(.4vmin .7vmin .6vmin #230604bd) drop-shadow(1vmin 1.6vmin 1vmin #17050291);
+}
+/* With just the backdrop and one pickup, give the main dish more room. */
+.feast-platter:nth-child(3) {left:55%;top:57%;width:min(63vw,102vh);}
+.feast-platter > * {grid-area:1/1;width:100%;}
+.feast-platter canvas {
+  width:90%;filter:drop-shadow(.2vmin .5vmin .35vmin #2a1002be) drop-shadow(.4vmin .9vmin .7vmin #48190177);
+}
 .feast-table::after,.feast-faces::after {
   content:"";position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(ellipse at 42% 39%,transparent 29%,#2f0a0022 69%,#19010068 110%);
 }
 @media (orientation:portrait) {
   .feast-cloth {inset:50% auto auto 50%;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg) scaleY(-1);}
-  .feast-plate {left:var(--y);top:var(--x);}
+  .feast-plate {left:var(--px);top:var(--py);}
+  .feast-platter {top:50%;width:min(94vw,64vh);}
+  .feast-platter:nth-child(3) {left:50%;top:57%;width:min(95vw,76vh);}
 }
 .feast-faces {background:#23120b;}
 .feast-faces > * {

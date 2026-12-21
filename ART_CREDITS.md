@@ -23,6 +23,8 @@
 
 ゲーム内で[食卓](src/dinner/table.webp)と[皿](src/dinner/plate.webp)に、今回拾った料理の写真を重ねています。各写真の出典とライセンスは料理図鑑と共通です。皿の内側に合わせて写真の中央付近を円形に切り抜き、暖色に調整しています。
 
+中央の[大皿と付け合わせ](src/dinner/platter.webp)は ImageGen で生成しました。皿の上のサケは完走時にプレイヤーの3Dモデルを描画しています。
+
 [人物カット](src/dinner/faces.mp4)は Suno Visuals の Kling 4.5 で生成した架空の子どもたちです。元の音声を取り除き、動画を再生できない場合には[同じ場面の静止画](src/dinner/smiles.webp)を使います。「いただきます！」は speech.cpp と [Irodori-TTS v4.1 Small MF](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small-MF) で参照音声なしに3声を合成し、タイミングと音高を調整しました。
 
 [セリフと環境音](src/dinner/feast.mp3)および[配膳音](src/dinner/setting.wav)には Lumina SFX の素材と合成音を使用しました。録音はすべて CC0 1.0 です。
@@ -35,6 +37,10 @@
 | utensil-lifted-from-a-stack | [domrodrig](https://freesound.org/people/domrodrig/sounds/119103/)・[BillyPalmer](https://freesound.org/people/BillyPalmer/sounds/434999/) |
 
 ### 内蔵 ImageGen の生成プロンプト
+
+サケの大皿
+
+> Photorealistic food photography asset, isolated cutout with true transparent alpha outside ONE porcelain platter, for a top-down Christmas dinner game. Strict orthographic overhead view straight down. Perfectly horizontal, wide landscape composition with the full outline seen, only a very small clear margin all around. A very long OVAL white ivory porcelain serving platter, width about 2.35 times its height with subtle fluted rim and two delicate metallic gold pinstripes. This is the gorgeous central platter prepared to receive a whole fish later. DO NOT show any fish, no meat, no main course yet. A lush bed of glossy green frilly salad leaves and dill beneath a wide open empty center. Arrange clusters of translucent thin yellow lemon rounds, small bright red cherry tomatoes and small rosemary sprigs among the leaves, ONLY against the upper and lower long inner edges of the platter. Keep the long horizontal corridor through the center clear, since a long 3D salmon will be placed over it. Candlelit warm natural highlights from upper left, elegant realistic ivory and gold earthenware with subtle natural reflections. Entire outside the dish transparent, no surface or cloth, no cutlery, no words, no decoration outside the rim, no cast shadow outside the plate. Extra wide aspect ratio 2:1.
 
 食卓
 

@@ -6,7 +6,10 @@ const slots = [START + 38, FALL + 74, FALL + 272, SECOND_FALL + 118, THIRD_FALL 
 export const MAX_PICKUPS = slots.length;
 export const CARD_INTERVAL = 0.55;
 export const revealDuration = count => count * CARD_INTERVAL + 3.5;
-export const plateTime = index => .64 + index * .28;
+// The last beat is for the racer's platter, separate from the collectible dishes.
+export const plateTime = (index, count) => index === count
+  ? Math.max(1.1, .68 + count * .18)
+  : .60 + index * .18;
 
 // Registration only presents discoveries. Every pickup earns a place at dinner.
 export function afterAwards(bag, added) {
