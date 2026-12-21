@@ -86,6 +86,31 @@ function fakeContext() {
   };
 }
 
+test('dinner schedules each plate once, bypasses river filtering and stops on skip', () => {
+  const context = fakeContext();
+  const camera = new PerspectiveCamera();
+  const clips = { feast:{duration:6.5}, setting:{duration:.28} };
+  const audio = new RiverAudio(context, clips);
+  for (const n of [1, 3, 5]) {
+    audio.updateDinner(camera,n,0);
+    audio.updateDinner(camera,n,.2);
+    const voices = [...audio.mixer.voices];
+    assert.equal(voices.length, n+1);
+    assert.ok(voices.every(v=>v.options.bypassWater));
+    assert.equal(voices[0].source.buffer,clips.feast);
+    assert.deepEqual(voices.slice(1).map(v=>v.source.when),
+      Array.from({length:n},(_,i)=>.64+.28*i));
+    audio.muted = true;
+    audio.updateDinner(camera,n,.7);
+    assert.equal(audio.mixer.master.gain.value,0);
+    audio.reset({immediate:true});
+    assert.equal(audio.mixer.voices.size,0);
+  }
+  audio.updateDinner(camera,5,2);
+  assert.equal(audio.mixer.voices.size,1);
+  assert.equal(audio.feast.source.offset,2);
+});
+
 test('mobile defers ending music and decodes only the earned album cue', async t => {
   const requests = [];
   const context = fakeContext();

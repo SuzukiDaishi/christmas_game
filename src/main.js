@@ -52,7 +52,8 @@ import {
 } from './route.js';
 import { createCelebration } from './celebration.js';
 import { drawPickup } from './pickup-fx.js';
-import { bankDishes, dishGuide, placeDishes, revealDuration } from './collection.js';
+import { afterAwards, bankDishes, dishGuide, placeDishes, revealDuration } from './collection.js';
+import { prepareDinner, DINNER_END } from './dinner.js';
 import { dishes } from './dishes.js';
 import { known, reveal, tint } from './museum.js';
 
@@ -89,6 +90,7 @@ const ui = Object.fromEntries(
     'finish-title',
     'continue',
     'unlocks',
+    'dinner',
   ].map((name) => [name, byId(name)]),
 );
 
@@ -201,6 +203,7 @@ function setMode(next) {
   ui.intro.hidden = next !== 'intro';
   byId('back-home').hidden = next !== 'intro';
   ui.unlocks.hidden = next !== 'unlocks';
+  ui.dinner.hidden = next !== 'dinner';
   ui.death.hidden = next !== 'dead';
   if (next === 'dead') byId('death-title').focus();
   ui.route.hidden = !playing;
@@ -942,9 +945,18 @@ export async function boot({ audio, goHome, controls }) {
   let sound;
   let winners = [];
   let added = [];
+  let dinner;
+  let audioTime;
   let ceremonyAge = 0;
+  function clearDinner() {
+    dinner?.dispose();
+    dinner = null;
+    audioTime = undefined;
+  }
   function syncAudio() {
-    sound?.pause(interrupted || document.hidden || ui.credits.open || !['playing','dead','complete','unlocks'].includes(mode));
+    const paused = interrupted || document.hidden || ui.credits.open;
+    sound?.pause(paused || !['playing','dead','complete','unlocks','dinner'].includes(mode));
+    if (mode === 'dinner') dinner.pause(paused);
   }
   document.addEventListener('visibilitychange', syncAudio);
   ui['credits-button'].addEventListener('click', syncAudio);
@@ -978,6 +990,7 @@ export async function boot({ audio, goHome, controls }) {
   }
 
   function restart() {
+    clearDinner();
     sound?.reset();
     ceremonyAge = 0;
     world.impacts.reset();
@@ -1007,6 +1020,7 @@ export async function boot({ audio, goHome, controls }) {
   }
 
   function choose() {
+    clearDinner();
     world.impacts.reset();
     if (playerModel) playerModel.fish.visible = true;
     clearInput();
@@ -1039,6 +1053,9 @@ export async function boot({ audio, goHome, controls }) {
   }
   ui.restart.addEventListener('click', restart);
   ui.continue.addEventListener('click', advanceCeremony);
+  byId('after-album').addEventListener('click', () => {
+    if (mode === 'unlocks') serveDinner();
+  });
   byId('death-retry').addEventListener('click', restart);
   byId('death-choose').addEventListener('click', choose);
   addEventListener('keydown', (event) => handleRaceKey(event, restart));
@@ -1118,13 +1135,25 @@ export async function boot({ audio, goHome, controls }) {
       }
     }
     stats?.(active ? frameMs : 0);
-    if (!['intro','playing','complete','dead','unlocks'].includes(mode)) return;
     const paused = ui.credits.open;
+    if (mode === 'dinner') {
+      if (paused) return;
+      // Follow the audio clock through dropped frames. Silent browsers still
+      // complete the sequence even if their AudioContext never starts.
+      const now = sound?.context.state === 'running' ? sound.context.currentTime : undefined;
+      ceremonyAge += now != null && audioTime != null ? now - audioTime : dt;
+      audioTime = now;
+      if (ceremonyAge >= DINNER_END) return goHome();
+      dinner.update(ceremonyAge, !sound?.clips.feast || sound.muted || now == null);
+      sound?.updateDinner(camera, race.bag.length, ceremonyAge);
+      return;
+    }
+    if (!['intro','playing','complete','dead','unlocks'].includes(mode)) return;
     if (mode === 'unlocks') {
       if (!paused) {
         ceremonyAge += dt;
         sound?.updateUnlocks(camera, added.length, ceremonyAge);
-        if (ceremonyAge > revealDuration(added.length) && !race.storageError) goHome();
+        if (ceremonyAge > revealDuration(added.length) && !race.storageError) serveDinner();
       }
       return;
     }
@@ -1232,6 +1261,10 @@ export async function boot({ audio, goHome, controls }) {
       title.replaceChildren(target, gap < .01 ? 'あと一歩' : 'あと' + gap.toFixed(2) + '秒');
     }
     added = bankDishes(race,known);
+    if (race.bag.length) {
+      dinner = prepareDinner(ui.dinner, race.bag, reducedMotion.matches);
+      sound?.prepareDinner();
+    }
     sound?.prepareAlbum(added.length);
     ceremonyAge = 0;
     const list = byId('standings');
@@ -1254,19 +1287,31 @@ export async function boot({ audio, goHome, controls }) {
       }
       list.append(li);
     });
-    ui.continue.textContent = added.length ? '図鑑に登録　→' : 'ホームへ　→';
+    ui.continue.textContent = added.length ? '図鑑に登録　→' : dinner ? '次へ　→' : 'ホームへ　→';
     setMode('complete');
   }
   function advanceCeremony() {
     if (mode !== 'complete') return;
+    const next = afterAwards(race.bag, added);
+    if (next === 'dinner') return serveDinner();
     sound?.reset({ immediate: true });
-    if (!added.length) return goHome();
+    if (next === 'home') return goHome();
     ceremonyAge = 0;
     setMode('unlocks');
     reveal(added,race.storageError);
     ui.unlocks.querySelector('button').focus();
     syncAudio();
     sound?.updateUnlocks(camera, added.length, ceremonyAge);
+  }
+  function serveDinner() {
+    sound?.reset();
+    ceremonyAge = 0;
+    setMode('dinner');
+    dinner.update(0);
+    ui.dinner.querySelector('button').focus({preventScroll:true});
+    syncAudio();
+    audioTime = sound?.context.state === 'running' ? sound.context.currentTime : undefined;
+    sound?.updateDinner(camera, race.bag.length, 0);
   }
   requestAnimationFrame(frame);
   document.addEventListener('visibilitychange', () => {
@@ -1279,7 +1324,8 @@ export async function boot({ audio, goHome, controls }) {
     jump() { if (mode === 'playing') player.jumpBuffer = .12; },
     menu(next) {
       if (next === 'intro') return choose();
-      if (mode === 'unlocks' || mode === 'dead') sound?.reset({ immediate: true });
+      if (mode === 'unlocks' || mode === 'dead' || mode === 'dinner') sound?.reset({ immediate: true });
+      clearDinner();
       clearInput();
       ui.mute.hidden = true;
       ui.game.classList.remove('cinematic','boosting');

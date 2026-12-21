@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { makePlayer, advanceFrame, riverCenter, FALLS, waterLevel, FINISH, PICKUP_STOP, PICKUP_BOOST } from '../src/route.js';
 import { createRace, advanceRace, createSourceRace, finishStandings, positionInRace } from '../src/race.js';
 import { dishes } from '../src/dishes.js';
-import { bankDishes, collectNearby, dishGuide, drawDish, loadCollection, placeDishes } from '../src/collection.js';
+import { afterAwards, bankDishes, collectNearby, dishGuide, drawDish, loadCollection, placeDishes } from '../src/collection.js';
 
 const sprint = {forward:1,sideways:0,boost:true};
 const dive = {...sprint,dive:true};
@@ -59,6 +59,19 @@ test('a reload during awards restores only newly banked and previously owned dis
   assert.deepEqual(loadCollection(dishes,()=>JSON.stringify([...written,'unknown'])),known);
   assert.equal(loadCollection(dishes,()=>'{').size,0);
   assert.equal(loadCollection(dishes,()=>{throw new Error('blocked')}).size,0);
+});
+test('the dinner keeps the full pickup order, including repeats and already catalogued dishes',()=>{
+  const [old,fresh] = dishes;
+  const bag = [old, fresh, old, fresh, old];
+  const race = {phase:'finished', bag};
+  const known = new Set([old.id]);
+  const added = bankDishes(race,known,()=>{throw Error('no storage')});
+  assert.equal(race.storageError,true);
+  assert.deepEqual(added,[fresh]);
+  assert.equal(afterAwards(bag,added),'unlocks');
+  assert.deepEqual(race.bag,[old,fresh,old,fresh,old]);
+  assert.equal(afterAwards(bag,bankDishes(race,known)),'dinner');
+  assert.equal(afterAwards([],[]),'home');
 });
 test('all five courseside items boost once, registration is unique and only for finishers',()=>{
   const r=createRace();

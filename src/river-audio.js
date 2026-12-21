@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 import { createCalls, playCall } from './calls.js';
-import { MAX_PICKUPS, revealDuration } from './collection.js';
+import { MAX_PICKUPS, plateTime, revealDuration } from './collection.js';
 import { positionInRace } from './race.js';
 import { SpatialMixer } from './spatial-audio.js';
 import { CASCADES, FALLS, FALL_HALF_WIDTH, SECOND_FALL, THIRD_FALL, raceTimeScale, riverCenter, waterLevel } from './route.js';
@@ -88,6 +88,8 @@ export class RiverAudio {
     this.piano = null;
     this.awards = null;
     this.album = null;
+    this.feast = null;
+    this.platesScheduled = false;
     this.pickupCount = 0;
     this.wet = false;
   }
@@ -210,6 +212,34 @@ export class RiverAudio {
   prepareAlbum(count) {
     if (this.deferMusic && count && !this.clips['album' + count])
       return loadSounds(this.context, this.clips, [albumFile(count)]);
+  }
+
+  prepareDinner() {
+    const cues = [
+      ['feast', new URL('./dinner/feast.mp3', import.meta.url)],
+      ['setting', new URL('./dinner/setting.wav', import.meta.url)],
+    ];
+    return loadSounds(this.context, this.clips, cues.filter(([name]) => !this.clips[name]));
+  }
+
+  updateDinner(camera, count, age) {
+    if (this.paused) return;
+    if (!this.feast && this.clips.feast && age < this.clips.feast.duration) {
+      this.feast = this.mixer.play(this.clips.feast, null, {
+        bypassWater:true, level:.76, offset:age,
+      });
+    }
+    if (!this.platesScheduled && this.clips.setting) {
+      this.platesScheduled = true;
+      for (let i = 0; i < count; i++) {
+        const delay = plateTime(i) - age;
+        if (delay < 0) continue;
+        this.mixer.play(this.clips.setting, null, {
+          delay, bypassWater:true, rate:[1,.93,1.06,.97,1.03][i], level:.56,
+        });
+      }
+    }
+    this.mixer.update(camera, 0, this.muted ? 0 : 1);
   }
 
   // A separate take for each card count keeps the last phrase intact.

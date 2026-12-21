@@ -73,7 +73,8 @@ el('enter').focus({preventScroll:true});
 function modal() { return document.querySelector('dialog[open]#credits, #app-info[open]') ?? document.querySelector('dialog[open]'); }
 function back() {
   if (modal()) modal().close();
-  else if (['album','intro','dead','unlocks'].includes(mode())) navigate('home');
+  else if (['album','intro','dead','dinner'].includes(mode())) navigate('home');
+  else if (mode()==='unlocks') el('after-album').click();
   else if (mode()==='complete') el('continue').click();
   else if (mode()==='playing') el('choose').click();
 }

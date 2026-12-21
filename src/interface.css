@@ -140,6 +140,54 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
   68% {transform:scale(1.1);filter:brightness(1.65) drop-shadow(0 0 1rem var(--tier));}
 }
 #unlocks .primary,#continue {justify-content:center;background:var(--peach);}
+/* A single cut from the overhead table to the camera on the plate. */
+#game[data-mode=dinner] :is(.hud,#river) {display:none;}
+#dinner {position:absolute;inset:0;overflow:hidden;isolation:isolate;background:#000;z-index:8;}
+.feast-table,.feast-faces {display:none;position:absolute;inset:0;overflow:hidden;}
+#dinner[data-shot=table] .feast-table,#dinner[data-shot=faces] .feast-faces {display:block;}
+.feast-table {background:#421811;}
+.feast-cloth {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+.feast-plate {
+  position:absolute;left:var(--x);top:var(--y);translate:-50% -50%;aspect-ratio:1;
+  width:calc(var(--size) * min(1vmin,.7vmax));
+  display:grid;place-items:center;color:#563420;font:700 clamp(.7rem,2vmin,1.2rem)/1.5 serif;
+  border-radius:50%;background:#f1e1cc;
+  box-shadow:.35vmin .65vmin .8vmin #230604b0,1.1vmin 1.7vmin 3vmin #1705029e;
+}
+.feast-plate > * {grid-area:1/1;width:100%;text-align:center;}
+.feast-plate img {border-radius:50%;}
+.feast-plate canvas {
+  width:72%;border-radius:50%;filter:sepia(.12) saturate(1.1);
+  mask-image:radial-gradient(closest-side,#000 96%,transparent 100%);
+}
+.feast-plate::after {
+  content:"";grid-area:1/1;width:72%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(closest-side at 48% 46%,#ffd29312 60%,#53130729 98%,#36130640);
+  box-shadow:inset .14vmin .4vmin 1vmin #391a1188;z-index:1;
+}
+.feast-plate span {width:67%;}
+.feast-table::after,.feast-faces::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 42% 39%,transparent 29%,#2f0a0022 69%,#19010068 110%);
+}
+@media (orientation:portrait) {
+  .feast-cloth {inset:50% auto auto 50%;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg) scaleY(-1);}
+  .feast-plate {left:var(--y);top:var(--x);}
+}
+.feast-faces {background:#23120b;}
+.feast-faces > * {
+  position:absolute;left:50%;top:50%;translate:-50% -50%;object-fit:cover;
+  width:min(100%,114vmin);height:min(100%,115vmin);
+  mask-image:linear-gradient(90deg,transparent,#000 10% 90%,transparent);
+}
+.feast-faces > :first-child {width:112%;height:112%;filter:blur(38px) brightness(.42);mask-image:none;}
+@media (orientation:portrait) {
+  .feast-faces > * {mask-image:linear-gradient(transparent,#000 9% 91%,transparent);}
+}
+.feast-caption {display:none;position:absolute;bottom:15%;width:100%;text-align:center;font-weight:800;font-size:clamp(1.25rem,4vmin,3rem);text-shadow:0 2px 5px #100400,0 0 16px #100400;}
+#dinner.captioned .feast-caption {display:block;}
+#dinner button {position:absolute;right:max(3%,env(safe-area-inset-right));bottom:max(4%,env(safe-area-inset-bottom));min-height:44px;gap:.65rem;background:#170a04a6;}
+#dinner:is([data-shot=in],[data-shot=out]) button {opacity:0;}
 @media(max-width:680px) {
   #new-dishes>div {width:30vw;padding:.65rem .25rem;}
   #new-dishes small {letter-spacing:0;}

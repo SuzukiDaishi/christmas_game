@@ -6,6 +6,13 @@ const slots = [START + 38, FALL + 74, FALL + 272, SECOND_FALL + 118, THIRD_FALL 
 export const MAX_PICKUPS = slots.length;
 export const CARD_INTERVAL = 0.55;
 export const revealDuration = count => count * CARD_INTERVAL + 3.5;
+export const plateTime = index => .64 + index * .28;
+
+// Registration only presents discoveries. Every pickup earns a place at dinner.
+export function afterAwards(bag, added) {
+  if (added.length) return 'unlocks';
+  return bag.length ? 'dinner' : 'home';
+}
 const reach = 1.45;
 
 export function loadCollection(menu, read = () => localStorage.getItem(COLLECTION_KEY)) {

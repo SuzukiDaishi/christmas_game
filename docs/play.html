@@ -15,8 +15,8 @@
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" sizes="any">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <title>石狩川</title>
-  <script type="module" crossorigin src="./assets/index-Dd8F8fsw.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-dNzlpdws.css">
+  <script type="module" crossorigin src="./assets/index-Lcu3O0UM.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CEt1Q5lR.css">
 </head>
 <body>
   <main id="game" data-mode="title">
@@ -180,7 +180,13 @@
     </section>
     <section id="unlocks" hidden aria-label="新しい料理">
       <small>COLLECTION</small><h2>図鑑に登録しました</h2>
-      <div id="new-dishes"></div><p id="saved"></p><button class="primary" data-home>ホームへ</button>
+      <div id="new-dishes"></div><p id="saved"></p><button class="primary" id="after-album">次へ　→</button>
+    </section>
+    <section id="dinner" hidden aria-label="クリスマスの食卓">
+      <div class="feast-table"></div>
+      <div class="feast-faces" role="img" aria-label="サンタ帽の子どもたちが笑顔でのぞき込む"></div>
+      <span class="feast-caption">いただきます！</span>
+      <button type="button" class="glass" data-home>スキップ <span aria-hidden="true">▸▸</span></button>
     </section>
 
     <section class="death" id="death" hidden aria-labelledby="death-title">
@@ -212,6 +218,7 @@
       <h3>サケの雑学・料理図鑑</h3>
       <p><a href="https://www.adfg.alaska.gov/index.cfm?adfg=chumsalmon.main" target="_blank" rel="noreferrer">アラスカ州魚類狩猟局・シロザケ</a> ／ 国旗・地域旗 <a href="https://flagpedia.net/" target="_blank" rel="noreferrer">Flagpedia</a> ／ 地域は料理のスタイルや提供例を示します。</p>
       <p>タイトル背景はゲーム内の旭橋と秋サケ・銀毛の3Dモデルを使って制作しました。</p>
+      <p>クリスマスの食卓と皿はImageGen、人物映像はSuno VisualsのKling 4.5、声はIrodori-TTSで制作しました。食器と暖炉の音はLumina SFXを使用しています。</p>
       <p>料理はWikimedia Commonsの実写写真を使用し、表示範囲を料理の輪郭に合わせています。各写真と切り抜きには下記の個別ライセンスが適用されます。</p>
       <details id="photo-sources"><summary>料理写真の作者とライセンス</summary><ol></ol></details>
       <h3>環境音・効果音</h3>

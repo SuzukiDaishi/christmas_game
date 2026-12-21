@@ -19,6 +19,31 @@
 - `node scripts/render-title.mjs 0` で横と縦の最初のフレームを `previews/title/` に書き出します。0〜79の任意のフレームを指定できます。
 - `node scripts/render-title.mjs` で全フレームを描画し、`src/` の映像2本と静止画2枚を更新します。
 
+## クリスマスの食卓
+
+ゲーム内で[食卓](src/dinner/table.webp)と[皿](src/dinner/plate.webp)に、今回拾った料理の写真を重ねています。各写真の出典とライセンスは料理図鑑と共通です。皿の内側に合わせて写真の中央付近を円形に切り抜き、暖色に調整しています。
+
+[人物カット](src/dinner/faces.mp4)は Suno Visuals の Kling 4.5 で生成した架空の子どもたちです。元の音声を取り除き、動画を再生できない場合には[同じ場面の静止画](src/dinner/smiles.webp)を使います。「いただきます！」は speech.cpp と [Irodori-TTS v4.1 Small MF](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small-MF) で参照音声なしに3声を合成し、タイミングと音高を調整しました。
+
+[セリフと環境音](src/dinner/feast.mp3)および[配膳音](src/dinner/setting.wav)には Lumina SFX の素材と合成音を使用しました。録音はすべて CC0 1.0 です。
+
+| 素材 | 録音 |
+| --- | --- |
+| campfire-crackle-loop | [wwstudioswastaken](https://freesound.org/people/wwstudioswastaken/sounds/624425/)・[Sadiquecat](https://freesound.org/people/Sadiquecat/sounds/707262/) |
+| ceramic-mug-set-down | [Jamitch2](https://freesound.org/people/Jamitch2/sounds/344704/) |
+| porcelain-lid-skitter | [BillyPalmer](https://freesound.org/people/BillyPalmer/sounds/434999/) |
+| utensil-lifted-from-a-stack | [domrodrig](https://freesound.org/people/domrodrig/sounds/119103/)・[BillyPalmer](https://freesound.org/people/BillyPalmer/sounds/434999/) |
+
+### 内蔵 ImageGen の生成プロンプト
+
+食卓
+
+> Photorealistic high-end Japanese Christmas food commercial still, landscape 16:9, full bleed, filmed on location. Camera looking straight vertically DOWN onto an empty beautiful warm dark brown walnut dining table. A broad soft ruby red washed linen runner with a subtle fine weave and natural folds crosses diagonally from lower left to upper right, with wood visible both sides. The whole center 75 percent MUST remain clear, unadorned, flat and EMPTY for the game to set plates on it later. Restrict all props to the extreme perimeter, partially cut off by frame edges. A lit ivory pillar candle on a little brass saucer, spruce fir sprigs, tiny warm glowing string lights and a few red berries in one corner. In the opposite corner glinting silver fork and butter knife on a folded cream linen napkin with narrow festive red stripes. A small partial drinking glass at edge, and one tiny gold bauble. Asymmetric, intimate Scandinavian Christmas evening in Hokkaido. Beautiful warm directional candlelight from the upper left, amber specular highlights, deep soft shadows toward bottom right, fine film grain, realistic tactile wood, restrained cinematic color grading and softly out of focus foreground strands of tiny golden lights. This is a photograph, never an illustration or frame border. No plates, no food, no people, no hands, no graphics, no text or lettering.
+
+皿
+
+> Square single transparent cutout photo of one empty white ivory fine glazed porcelain dinner plate shot vertically straight down, absolutely circular centered like a compass circle, completely visible, filling the square with a slim transparent margin. Extremely realistic Japanese Christmas tableware, subtle fluted relief on a narrow raised rim with a very fine double brushed metallic champagne gold pinstripe near edge, creamy off-white smooth mirror glaze on the wide flat interior, premium but simple. Delicate warm candlelight from upper left and natural reflections, slight darker shading on lower-right rim, realistic glossy porcelain. Isolated plate only. No cast shadow outside plate, no background, no people, no decoration, no cutlery, no table, no food, no writing. Transparent background.
+
 ## 旧タイトル背景（現在は未使用）
 
 背景の2点は内蔵の ImageGen で生成しました。横画面の画像を参照して、スマホ用に構図を縦に作り直しています。文字とボタンはゲーム側で重ねています。

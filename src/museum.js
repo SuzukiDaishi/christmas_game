@@ -9,7 +9,7 @@ const count = () => known.size + ' / ' + dishes.length;
 
 // Use one photo for the in-river sprite, album, and award reveal. Create
 // the 2D cutout on demand so opening the game never decodes 108 originals.
-export async function drawDish(canvas, dish) {
+export async function drawDish(canvas, dish, { plate = false } = {}) {
   const img = new Image();
   img.src = directory + dish.id + '.jpg';
   await img.decode();
@@ -21,6 +21,16 @@ export async function drawDish(canvas, dish) {
   const oval = pts.length === 4;
   const l = oval ? x-a : Math.min(...xs), r = oval ? x+a : Math.max(...xs);
   const t = oval ? y-b : Math.min(...ys), bottom = oval ? y+b : Math.max(...ys);
+  if (plate) {
+    // Fill the china's circular well with the food, cropping the photographed
+    // bowl or place setting. Use the album crop to keep the food centered.
+    const side = Math.min(img.naturalWidth, img.naturalHeight,
+      Math.max(.77 * Math.min(r-l, bottom-t), .54 * Math.max(r-l, bottom-t)));
+    const sx = Math.max(0, Math.min(img.naturalWidth-side, (l+r-side)/2));
+    const sy = Math.max(0, Math.min(img.naturalHeight-side, (t+bottom-side)/2));
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, canvas.width, canvas.height);
+    return;
+  }
   const scale = .95 * Math.min(canvas.width/(r-l), canvas.height/(bottom-t));
   ctx.save();
   ctx.translate(canvas.width/2,canvas.height/2);
