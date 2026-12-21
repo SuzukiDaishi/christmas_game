@@ -1,3 +1,11 @@
+import { resolveQuality } from './quality.js';
+
+export const quality = resolveQuality(new URLSearchParams(location.search).get('quality'),
+  matchMedia('(pointer: coarse)').matches);
+export const lite = quality === 'mobile';
+const profile = lite ? 'mobile' : 'desktop';
+document.documentElement.dataset.quality = quality;
+
 const el = id => document.getElementById(id);
 const app = el('app-info');
 const install = el('install');
@@ -42,7 +50,7 @@ window.addEventListener('beforeinstallprompt', event => {
 window.addEventListener('appinstalled', () => {
   installPrompt = null;
   updateGuide();
-  saveGame();
+  if (!lite) saveGame();
   app.close();
 });
 standalone.addEventListener('change', updateGuide);
@@ -58,7 +66,7 @@ el('open-app').onclick = () => {
     return;
   }
   app.showModal();
-  worker?.postMessage('ishikari-check');
+  send('ishikari-check');
 };
 
 function showOffline({ state, bytes, total }) {
@@ -67,7 +75,7 @@ function showOffline({ state, bytes, total }) {
   const percent = Math.floor(bytes * 100 / total);
   const size = Math.ceil(total / 1e6);
   const messages = {
-    idle: '初回プレイ時に自動保存します。約' + size + ' MB',
+    idle: (lite ? 'レース終了後に自動保存します。約' : '初回プレイ時に自動保存します。約') + size + ' MB',
     saving: '保存中　' + percent + '%',
     ready: '保存済みです。通信がなくても遊べます。',
     error: '保存できませんでした。通信状態と空き容量を確認してください。',
@@ -84,9 +92,22 @@ function showOffline({ state, bytes, total }) {
 
 let checkTimeout;
 let requested = false;
+let racing = false;
+function send(type) {
+  worker?.postMessage({ type, profile });
+}
 export function saveGame() {
   requested = true;
-  worker?.postMessage('ishikari-save');
+  if (!racing) send('ishikari-save');
+}
+export function raceSaveState(mode) {
+  if (mode === 'playing') {
+    racing = true;
+    send('ishikari-pause');
+  } else if (racing) {
+    racing = false;
+    if (requested || mode === 'dead' || mode === 'complete') saveGame();
+  }
 }
 el('save-app').onclick = saveGame;
 el('offline').hidden = !production;
@@ -95,11 +116,11 @@ updateGuide();
 async function register() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) throw new Error('No worker');
   navigator.serviceWorker.addEventListener('message', event => {
-    if (event.data?.type === 'ishikari-status') showOffline(event.data);
+    if (event.data?.type === 'ishikari-status' && event.data.profile === profile) showOffline(event.data);
   });
   await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
   worker = (await navigator.serviceWorker.ready).active;
-  worker.postMessage(requested || installed() ? 'ishikari-save' : 'ishikari-check');
+  send(racing ? 'ishikari-pause' : requested || (!lite && installed()) ? 'ishikari-save' : 'ishikari-check');
 }
 if (production) {
   if (new URLSearchParams(location.search).has('app')) app.showModal();

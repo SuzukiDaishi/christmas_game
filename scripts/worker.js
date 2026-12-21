@@ -1,12 +1,13 @@
-// The build prepends [relative path, revision, byte size] tuples.
+// The optional fourth field marks assets used exclusively by one world.
 const base = self.registration.scope;
 const cacheName = 'ishikari:' + base;
-const saved = new URL('.offline-complete', base).href;
-const assets = new Map(files.map(([path, revision, size]) => {
+const profiles = ['desktop', 'mobile'];
+const saved = profile => new URL('.offline-complete-' + profile, base).href;
+const assets = new Map(files.map(([path, revision, size, profile]) => {
   const url = new URL(path, base).href;
-  return [url, { url, key: url + '?v=' + revision, size, path }];
+  return [url, { url, key: url + '?v=' + revision, size, path, profile }];
 }));
-const total = files.reduce((n, file) => n + file[2], 0);
+const forProfile = profile => [...assets.values()].filter(a => !a.profile || a.profile === profile);
 const cachePromise = caches.open(cacheName);
 const pending = new Map();
 
@@ -39,10 +40,11 @@ async function load(asset, required) {
   return response;
 }
 
-async function download(list, progress) {
+async function download(list, progress, paused = () => false) {
   const queue = list.values();
   async function next() {
     for (const asset of queue) {
+      if (paused()) return;
       await load(asset, true);
       progress?.(asset.size);
     }
@@ -53,19 +55,26 @@ async function download(list, progress) {
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await cachePromise;
-    const upgrade = await cache.match(saved);
-    // Initially cache only the title. A previously saved game is updated in
-    // full before the previous worker can retire. Leave open races alone.
+    const upgrades = [];
+    for (const profile of profiles) if (await cache.match(saved(profile))) upgrades.push(profile);
+    // Only the original, unsplit cache lacks a profile. No page can send
+    // pointer information to an installing worker during that migration.
+    if (!upgrades.length && await cache.match(new URL('.offline-complete', base).href)) {
+      upgrades.push(/iPhone|iPad|iPod|Android|Mobile/i.test(self.navigator?.userAgent) ? 'mobile' : 'desktop');
+    }
     const shell = asset => /^(index\.html|manifest\.webmanifest|favicon\.ico|icons\/|assets\/(index-|ishikari-))/.test(asset.path);
-    const list = [...assets.values()].filter(asset => upgrade || shell(asset));
+    const list = [...assets.values()].filter(asset => upgrades.length
+      ? !asset.profile || upgrades.includes(asset.profile)
+      : shell(asset));
     await download(list);
+    for (const profile of upgrades) await cache.put(saved(profile), new Response('ready'));
   })());
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const cache = await cachePromise;
-    const keep = new Set([saved, ...Array.from(assets.values(), file => file.key)]);
+    const keep = new Set([...profiles.map(saved), ...Array.from(assets.values(), file => file.key)]);
     for (const request of await cache.keys()) {
       if (!keep.has(request.url)) await cache.delete(request);
     }
@@ -83,47 +92,63 @@ self.addEventListener('fetch', event => {
   event.respondWith(load(asset, false).catch(() => fetch(request)));
 });
 
-let preparing;
-async function status() {
+const preparing = new Map();
+const paused = new Set();
+async function status(list) {
   const cache = await cachePromise;
   const keys = new Set((await cache.keys()).map(request => request.url));
-  const missing = [...assets.values()].filter(file => !keys.has(file.key));
+  const missing = list.filter(file => !keys.has(file.key));
+  const total = list.reduce((n, file) => n + file.size, 0);
   const bytes = total - missing.reduce((n, file) => n + file.size, 0);
-  return { missing, bytes };
+  return { missing, bytes, total };
 }
-async function report(state, bytes) {
+async function report(profile, state, bytes, total) {
   const clients = await self.clients.matchAll({ type: 'window' });
-  for (const client of clients) client.postMessage({ type: 'ishikari-status', state, bytes, total });
+  for (const client of clients) client.postMessage({ type: 'ishikari-status', profile, state, bytes, total });
 }
-async function prepare(save) {
-  const { missing, bytes } = await status();
+async function prepare(profile, save) {
+  const list = forProfile(profile);
+  const { missing, bytes, total } = await status(list);
   let done = bytes;
-  if (missing.length && !save) return report('idle', done);
+  const show = state => report(profile, state, done, total);
+  if (missing.length && !save) return show('idle');
   try {
     if (missing.length) {
-      await report('saving', done);
+      await show('saving');
       let last = 0;
       await download(missing, size => {
         done += size;
         if (Date.now() - last > 300 && done < total) {
           last = Date.now();
-          report('saving', done);
+          show('saving');
         }
-      });
-      if ((await status()).missing.length) throw new Error('Cache incomplete');
+      }, () => paused.has(profile));
+      if (paused.has(profile)) return show('idle');
+      if ((await status(list)).missing.length) throw new Error('Cache incomplete');
     }
-    await (await cachePromise).put(saved, new Response('ready'));
-    await report('ready', total);
+    await (await cachePromise).put(saved(profile), new Response('ready'));
+    await show('ready');
   } catch {
-    await report('error', done);
+    await show('error');
   }
 }
 
 self.addEventListener('message', event => {
-  if (event.data === 'ishikari-save') {
-    preparing ??= prepare(true).finally(() => { preparing = null; });
-    event.waitUntil(preparing);
-  } else if (event.data === 'ishikari-check') {
-    event.waitUntil(preparing || prepare(false));
+  const type = event.data?.type ?? event.data;
+  const profile = event.data?.profile === 'mobile' ? 'mobile' : 'desktop';
+  if (type === 'ishikari-pause') {
+    paused.add(profile);
+  } else if (type === 'ishikari-save') {
+    const resume = paused.delete(profile);
+    const previous = preparing.get(profile);
+    if (!previous || resume) {
+      const task = Promise.resolve(previous).then(() => prepare(profile, true)).finally(() => {
+        if (preparing.get(profile) === task) preparing.delete(profile);
+      });
+      preparing.set(profile, task);
+    }
+    event.waitUntil(preparing.get(profile));
+  } else if (type === 'ishikari-check') {
+    event.waitUntil(preparing.get(profile) || prepare(profile, false));
   }
 });

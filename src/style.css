@@ -371,8 +371,53 @@ dialog form { display: flex; justify-content: flex-end; }
 
 /* Race telemetry and projected starting positions */
 .timing {display:flex;align-items:center;justify-content:space-between;gap:.8rem;margin-bottom:.44rem;padding-bottom:.42rem;border-bottom:1px solid #c5f2ff30;font-variant-numeric:tabular-nums;}
-.placing {font:italic 700 .9rem/1 Arial,sans-serif;color:#d7e4e6;white-space:nowrap;}
-.placing b {color:#ff997d;font-size:1.85rem;margin-right:.2rem;}
+.placing {
+  position:relative;isolation:isolate;white-space:nowrap;
+  font:italic 700 .9rem/1 Arial,sans-serif;color:#d7e4e6;
+  --rank-light:#75faff;--rank-peak:1.86;
+}
+.placing b {display:inline-block;color:#ff997d;font-size:1.85rem;margin-right:.2rem;}
+.placing.leading {--rank-light:#ffcf54;--rank-peak:2.06;}
+.placing.leading b {color:#ffda71;}
+
+/* Keep the score row fixed while the new digit and the pass indicator pop. */
+.placing.rank-up b {animation:rank-pop .78s ease-out both;}
+.placing.rank-up span {animation:rank-total .78s ease-out both;}
+.placing.rank-up::before,.placing.rank-up::after {
+  content:"";position:absolute;pointer-events:none;top:50%;color:var(--rank-light);
+}
+.placing.rank-up::before {
+  z-index:-1;left:.7em;width:2.9em;aspect-ratio:1;border-radius:50%;
+  border:.13em solid;box-shadow:0 0 .55em currentColor,inset 0 0 .7em currentColor;
+  background:radial-gradient(circle,#082030 28%,transparent 68%);
+  animation:rank-wave .78s ease-out both;
+}
+.placing.rank-up::after {
+  left:2.52em;width:1em;height:1.35em;background:currentColor;
+  clip-path:polygon(0 32%,50% 0,100% 32%,100% 54%,50% 25%,0 54%,
+    0 78%,50% 46%,100% 78%,100% 100%,50% 71%,0 100%);
+  animation:rank-rise .78s ease-out both;
+}
+@keyframes rank-pop {
+  0% {transform:translateY(.22em) scale(.92);}
+  16% {transform:translate(.04em,-.08em) scale(var(--rank-peak));color:white;}
+  16%,54% {text-shadow:0 .05em .03em #052137,0 0 .24em var(--rank-light);}
+  36% {transform:translateX(.04em) scale(1.49);color:var(--rank-light);}
+  53% {transform:translateX(.04em) scale(1.63);color:var(--rank-light);}
+  78% {transform:scale(.96);}
+  100% {transform:scale(1);}
+}
+@keyframes rank-total {0%,65% {opacity:0;} 88%,100% {opacity:1;}}
+@keyframes rank-wave {
+  0% {opacity:0;transform:translate(-50%,-50%) scale(.38);}
+  16% {opacity:1;}
+  72%,100% {opacity:0;transform:translate(-50%,-50%) scale(1.52);}
+}
+@keyframes rank-rise {
+  0% {opacity:0;transform:translateY(30%);}
+  18%,52% {opacity:1;transform:translateY(-55%);}
+  72%,100% {opacity:0;transform:translateY(-118%);}
+}
 #timer {font:600 .98rem/1 Consolas,monospace;letter-spacing:.02em;}
 .route {background:#061d27d9;border:1px solid #e0f9ff38;}
 .race-track {position:relative;flex:1;display:flex;align-items:center;}
@@ -504,6 +549,12 @@ dialog form { display: flex; justify-content: flex-end; }
 }
 @media(prefers-reduced-motion:reduce) {
   .death,.death h2,.death-actions {animation:none;}
+  .placing.rank-up b {animation-name:rank-highlight;}
+  .placing.rank-up span {animation:none;}
+  .placing.rank-up::before,.placing.rank-up::after {content:none;}
+}
+@keyframes rank-highlight {
+  0%,60% {color:var(--rank-light);text-shadow:0 0 .24em var(--rank-light);}
 }
 .race-track .cascade {
   position:absolute; width:2px; height:11px; background:#fffce2;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // The same model moves between the preview turntable and the river.
-export function createSelection(renderer, models) {
+export function createSelection(renderer, models, lite = false) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-0.76, 0.76, 0.323, -0.323, 0.1, 10);
   camera.position.z = 4;
@@ -49,8 +49,9 @@ export function createSelection(renderer, models) {
     return button;
   });
 
-  const backdrop = underwaterBackdrop();
-  scene.add(backdrop);
+  const backdrop = lite ? null : underwaterBackdrop();
+  if (backdrop) scene.add(backdrop);
+  else scene.background = new THREE.Color(0x174a57);
   function layout() {
     const rect = stage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -62,7 +63,7 @@ export function createSelection(renderer, models) {
     camera.top = (rect.top + rect.height / 2) / pixelsPerUnit;
     camera.bottom = camera.top - innerHeight / pixelsPerUnit;
     camera.updateProjectionMatrix();
-    backdrop.material.uniforms.aspect.value = innerWidth / innerHeight;
+    if (backdrop) backdrop.material.uniforms.aspect.value = innerWidth / innerHeight;
   }
   new ResizeObserver(layout).observe(stage);
 
@@ -111,7 +112,7 @@ export function createSelection(renderer, models) {
     },
     render(dt) {
       if (!reducedMotion.matches) time += dt;
-      backdrop.material.uniforms.time.value = time;
+      if (backdrop) backdrop.material.uniforms.time.value = time;
       transition *= Math.exp(-9 * dt);
       const angle = -Math.PI / 2 - 0.19 + yaw + 0.085 * Math.sin(time * 0.75) - 0.42 * transition;
       const baseTilt = models[index].userData.fillet ? .28 : 0.05;

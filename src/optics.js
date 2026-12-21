@@ -60,7 +60,8 @@ function makeCaustics() {
   return texture;
 }
 
-export const causticMap = { value: makeCaustics() };
+// The mobile river never needs the CPU-baked light field.
+const causticMap = { value: null };
 export const riverLight = /* glsl */ `
   uniform sampler2D causticMap;
   uniform float riverTime;
@@ -83,6 +84,7 @@ export const riverLight = /* glsl */ `
 
 // Share the same moving sunlight between instanced stones, terrain and fish.
 export function lightBelowSurface(shader, clock) {
+  causticMap.value ??= makeCaustics();
   shader.uniforms.causticMap = causticMap;
   shader.uniforms.riverTime = clock;
   shader.vertexShader =
@@ -158,6 +160,7 @@ export function makeFoamMap() {
 // Integrate a short volume of sunlit water in front of the camera. The
 // integration stops at the surface or bed, with less light under the bridge.
 export function underwaterVolume(scene, clock, lowQuality) {
+  causticMap.value ??= makeCaustics();
   const wet = { value: 0 },
     height = { value: 0 };
   const uniforms = { wet, height, riverTime: clock, causticMap };

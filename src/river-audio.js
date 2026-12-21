@@ -1,8 +1,9 @@
 import { MathUtils } from 'three';
 import { createCalls, playCall } from './calls.js';
 import { MAX_PICKUPS, revealDuration } from './collection.js';
+import { positionInRace } from './race.js';
 import { SpatialMixer } from './spatial-audio.js';
-import { CASCADES, FALLS, FALL_HALF_WIDTH, THIRD_FALL, raceTimeScale, riverCenter, waterLevel } from './route.js';
+import { CASCADES, FALLS, FALL_HALF_WIDTH, SECOND_FALL, THIRD_FALL, raceTimeScale, riverCenter, waterLevel } from './route.js';
 
 const effects = [
   'river-left', 'river-right', 'bubbles', 'wake', 'cascade',
@@ -14,15 +15,15 @@ const effects = [
 const loopStart = 0.125;
 const raceMusic = { music: true, reverb: true, loopStart, loopEnd: loopStart + 44 * 4 * 60 / 134 };
 
-async function loadSounds(context, clips) {
-  const files = effects.map(name => [name, new URL('sfx/' + name + '.wav', document.baseURI)]);
-  files.push(['race', new URL('./lace-game-pulse-clean.mp3', import.meta.url)]);
-  files.push(['piano', new URL('./headwaters.wav', import.meta.url)]);
-  files.push(['awards', new URL('./riverlight.wav', import.meta.url)]);
-  for (let n = 1; n <= MAX_PICKUPS; n++) {
-    files.push(['album' + n, new URL(`./album/keepsakes-${n}.mp3`, import.meta.url)]);
-  }
-  await Promise.all(files.map(async ([name, url]) => {
+const finishFiles = [
+  ['piano', new URL('./headwaters.wav', import.meta.url)],
+  ['awards', new URL('./riverlight.wav', import.meta.url)],
+  ['offPodium', new URL('./undertow.wav', import.meta.url)],
+];
+const albumFile = n => ['album' + n, new URL(`./album/keepsakes-${n}.mp3`, import.meta.url)];
+
+async function loadSounds(context, clips, files, concurrency = files.length) {
+  async function load([name, url]) {
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error(String(response.status));
@@ -31,6 +32,10 @@ async function loadSounds(context, clips) {
       // A single failed request should not silence the remaining cues.
       console.warn('音声を読み込めませんでした', name, error);
     }
+  }
+  const queue = files.values();
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    for (const file of queue) await load(file);
   }));
 }
 
@@ -53,11 +58,18 @@ function distanceTo(point, camera) {
 }
 
 export class RiverAudio {
-  constructor(context, clips, destination) {
+  constructor(context, clips, destination, { lite = false } = {}) {
     this.context = context;
     this.mixer = new SpatialMixer(context, destination);
     this.clips = clips ?? createCalls(context);
-    if (!clips) this.ready = loadSounds(context, this.clips);
+    this.deferMusic = lite && !clips;
+    if (!clips) {
+      const files = [['race', new URL('./lace-game-pulse-clean.mp3', import.meta.url)],
+        ['death', new URL('./fathoms.mp3', import.meta.url)],
+        ...effects.map(name => [name, new URL('sfx/' + name + '.wav', document.baseURI)])];
+      if (!lite) files.push(...finishFiles, ...Array.from({ length: MAX_PICKUPS }, (_, i) => albumFile(i + 1)));
+      this.ready = loadSounds(context, this.clips, files, lite ? 3 : files.length);
+    }
     this.loops = new Map();
     this.pending = [];
     this.bears = new Set();
@@ -72,9 +84,11 @@ export class RiverAudio {
     this.loops.clear();
     this.bears.clear();
     this.bird = null;
+    this.death = null;
     this.piano = null;
     this.awards = null;
     this.album = null;
+    this.pickupCount = 0;
     this.wet = false;
   }
 
@@ -192,6 +206,12 @@ export class RiverAudio {
     }
   }
 
+  // Use the award sequence to decode only the take the player earned.
+  prepareAlbum(count) {
+    if (this.deferMusic && count && !this.clips['album' + count])
+      return loadSounds(this.context, this.clips, [albumFile(count)]);
+  }
+
   // A separate take for each card count keeps the last phrase intact.
   updateUnlocks(camera, count, age) {
     if (this.paused) return;
@@ -206,14 +226,36 @@ export class RiverAudio {
 
   update(race, camera, wet, ceremonyAge = 0) {
     if (this.paused) return;
+    if (this.deferMusic && race.player.s >= SECOND_FALL) {
+      this.finishReady ??= loadSounds(this.context, this.clips, finishFiles, 1);
+    }
     // Start the glide before adding the takeoff or landing splash.
     this.mixer.setTimeScale(raceTimeScale(race.player));
     this.water(race, camera, wet);
     this.predators(race);
     this.playSplashes(camera);
+    if (race.bag?.length > this.pickupCount) {
+      this.pickupCount = race.bag.length;
+      // A short answer at the end of hit stop, with extra notes for rare dishes.
+      const release = race.player.foodStop;
+      const tier = race.bag.at(-1).tier;
+      this.mixer.play(this.clips.pickup, null, { level: .23, pan: -.12 });
+      for (let i = 0; i <= tier; i++) {
+        this.mixer.play(this.clips.pickup, null, {
+          delay: release + i * .052, rate: [1.5, 2, 3][i], pan: i === 1 ? -.25 : .18,
+          level: .25 - i * .055,
+        });
+      }
+    }
     const dead = race.phase === 'dead';
     if (race.phase === 'racing') this.loop('race', 'race', null, 0.36, raceMusic);
     else this.stopLoop('race', { ringOut: dead && !this.muted });
+    // The toll follows the title, independently of the slow-motion impact.
+    if (dead && !this.death && this.clips.death && ceremonyAge < this.clips.death.duration) {
+      this.death = this.mixer.play(this.clips.death, null, {
+        music: true, bypassWater: true, level: 0.49, offset: ceremonyAge,
+      });
+    }
     const spawning = race.phase === 'spawning';
     if (spawning && !this.piano && this.clips.piano) {
       // Follow the player's crossing time even if the frame or decode was late.
@@ -223,10 +265,13 @@ export class RiverAudio {
     }
     // The opening strings overlap the piano tail. Keep both outside the water filter.
     const finished = race.phase === 'finished';
-    if (finished && !this.awards && this.clips.awards) {
-      this.awards = this.mixer.play(this.clips.awards, null, {
-        music: true, bypassWater: true, level: 0.42, offset: ceremonyAge,
-      });
+    if (finished && !this.awards) {
+      const clip = positionInRace(race) <= 3 ? this.clips.awards : this.clips.offPodium;
+      if (clip) {
+        this.awards = this.mixer.play(clip, null, {
+          music: true, bypassWater: true, level: 0.42, offset: ceremonyAge,
+        });
+      }
     }
     const effectsLevel = dead || finished ? 0.19 : spawning && this.piano ? 0.45 : 1;
     this.mixer.update(camera, wet, this.muted ? 0 : 1, effectsLevel);

@@ -1,4 +1,4 @@
-import { FALL, SECOND_FALL, THIRD_FALL, riverCenter, riverHalfWidth, START } from './route.js';
+import { FALL, PICKUP_STOP, SECOND_FALL, THIRD_FALL, riverCenter, riverHalfWidth, START } from './route.js';
 
 export const COLLECTION_KEY = 'ishikari.dishes.v1';
 export const tiers = ['NORMAL', 'RARE', 'LEGENDARY'];
@@ -58,7 +58,8 @@ export function collectNearby(race) {
   for (const item of race.pickups) {
     if (item.taken || Math.abs(p.s - item.s) > 1.15 || Math.abs(p.x - item.x) > reach) continue;
     item.taken = true;
-    p.foodBoost = .32;
+    p.foodStop = PICKUP_STOP;
+    p.foodBoost = 0;
     race.bag.push(item.dish);
   }
 }

@@ -1,7 +1,7 @@
 import './style.css';
 import './interface.css';
 import { openAlbum, updateTotal } from './museum.js';
-import { saveGame } from './app.js';
+import { saveGame, lite } from './app.js';
 
 const el = id => document.getElementById(id);
 const mode = () => el('game').dataset.mode;
@@ -55,11 +55,11 @@ async function enter() {
         audio, goHome:()=>navigate('home'), fail,
         controls:()=>pad,
       })),
-      new Promise(resolve=>setTimeout(resolve,2200)),
+      lite ? null : new Promise(resolve=>setTimeout(resolve,2200)),
     ]);
     game = loaded;
     navigate('home');
-    saveGame();
+    if (!lite) saveGame();
   } catch (error) { fail(error); }
   finally { clearInterval(interval); }
 }

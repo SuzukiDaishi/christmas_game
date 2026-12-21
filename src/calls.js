@@ -24,8 +24,23 @@ function voice(context, crow) {
   return clip;
 }
 
+// A water drop with a quick pitch scoop and a short, glassy attack.
+function droplet(context) {
+  const rate = context.sampleRate;
+  const clip = context.createBuffer(1, Math.round(rate * .42), rate);
+  const data = clip.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate;
+    const phase = 2 * Math.PI * (831 * t - 2.5 * (1 - Math.exp(-95 * t)));
+    const strike = .28 * Math.sin(2.01 * phase) + .13 * Math.sin(3.96 * phase);
+    data[i] = Math.min(1, t * 550) * Math.exp(-14 * t)
+      * (.66 * Math.sin(phase) + strike * Math.exp(-28 * t));
+  }
+  return clip;
+}
+
 export function createCalls(context) {
-  return { raptor: voice(context, false), crow: voice(context, true) };
+  return { raptor: voice(context, false), crow: voice(context, true), pickup: droplet(context) };
 }
 
 // Give warning calls a longer audible range than local splashes. The

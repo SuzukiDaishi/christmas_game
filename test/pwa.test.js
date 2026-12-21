@@ -23,9 +23,10 @@ test('the installed game and all its icons work under a Pages project path', () 
   assert.equal(file('public/favicon.ico').readUInt16LE(4), 3);
 });
 
-function createWorker(store, fetch, revision = 'first') {
+function createWorker(store, fetch, revision = 'first', extraFiles = [], userAgent = '') {
   const handlers = {};
   const statuses = [];
+  const messages = [];
   const cache = {
     keys: async () => [...store.keys()].map(url => ({ url })),
     match: async key => store.get(key)?.clone(),
@@ -35,11 +36,16 @@ function createWorker(store, fetch, revision = 'first') {
   const files = [
     ['index.html', revision, 10], ['assets/index-ui.css', 'styles', 2],
     ['assets/実写のサケ fish.glb', 'model', 30], ['dishes/414.jpg', 'photo', 5],
+    ...extraFiles,
   ];
   const self = {
     registration: { scope: base },
+    navigator: { userAgent },
     addEventListener: (name, handler) => { handlers[name] = handler; },
-    clients: { claim() {}, matchAll: async () => [{postMessage: s => statuses.push(s.state)}] },
+    clients: { claim() {}, matchAll: async () => [{postMessage: s => {
+      statuses.push(s.state);
+      messages.push(s);
+    }}] },
   };
   runInNewContext(file('scripts/worker.js').toString(), {
     files, self, URL, Response, fetch, caches: {open: async () => cache},
@@ -51,6 +57,8 @@ function createWorker(store, fetch, revision = 'first') {
   }
   return {
     statuses,
+    messages,
+    send: (type, profile = 'mobile') => dispatch('message', { data: { type, profile } }),
     async install() {await dispatch('install'); await dispatch('activate');},
     save: () => dispatch('message', {data:'ishikari-save'}),
     get: path => dispatch('fetch', {request: {
@@ -87,4 +95,72 @@ test('a light title load, recoverable save, offline practice and incremental upd
   await createWorker(store, fetch, 'updated').install();
   assert.deepEqual(requests, [base + 'index.html']);
   assert.equal([...store.keys()].filter(k => k.includes('index.html')).length, 1);
+});
+
+const variants = [
+  ['assets/desktop-world.js', 'pc', 120, 'desktop'],
+  ['assets/forest.jpg', 'trees', 600, 'desktop'],
+  ['assets/mobile-world.js', 'phone', 5, 'mobile'],
+  ['assets/lite-bear.glb', 'small', 10, 'mobile'],
+];
+
+test('mobile saves only its own world, reports its own size and upgrades offline', async () => {
+  const store = new Map(), requests = [];
+  let online = true;
+  const fetch = async url => {
+    if (!online) throw new Error('offline');
+    requests.push(url);
+    return new Response(url);
+  };
+  const sw = createWorker(store, fetch, 'v1', variants);
+  await sw.install();
+  await sw.send('ishikari-check');
+  assert.equal(requests.length, 2);
+  assert.equal(sw.messages.at(-1).total, 62);
+  await sw.send('ishikari-save');
+  assert.equal(sw.statuses.at(-1), 'ready');
+  assert.equal(sw.messages.at(-1).bytes, 62);
+  assert.equal(requests.length, 6);
+  assert.ok(!requests.some(s => /desktop|forest/.test(s)));
+  await sw.send('ishikari-check', 'desktop');
+  assert.equal(sw.statuses.at(-1), 'idle');
+  assert.equal(sw.messages.at(-1).total, 767);
+  requests.length = 0;
+  const next = createWorker(store, fetch, 'v2', variants);
+  await next.install();
+  assert.deepEqual(requests, [base + 'index.html']);
+  online = false;
+  assert.ok((await next.get('?quality=mobile&start=source')).ok);
+  assert.ok((await next.get('assets/lite-bear.glb')).ok);
+  await assert.rejects(next.get('assets/forest.jpg'), /offline/);
+});
+
+test('retry pauses an in-progress download and the next finish fetches only missing assets', async () => {
+  const store = new Map(), requests = [];
+  const extra = Array.from({length: 10}, (_, i) => ['dishes/' + i + '.jpg', 'img', 20]);
+  const sw = createWorker(store, async url => {
+    requests.push(url);
+    if (requests.length === 3) sw.send('ishikari-pause');
+    return new Response(url);
+  }, 'v1', [...variants, ...extra]);
+  await sw.install();
+  await sw.send('ishikari-save');
+  assert.equal(sw.statuses.at(-1), 'idle');
+  assert.ok(requests.length <= 5);
+  await sw.send('ishikari-save');
+  assert.equal(sw.statuses.at(-1), 'ready');
+  assert.equal(requests.length, 16);
+  assert.equal(new Set(requests).size, 16);
+});
+
+test('a saved legacy installation migrates to only the appropriate world', async () => {
+  for (const [agent, expected] of [['iPhone Mobile Safari', 'mobile'], ['Windows', 'desktop']]) {
+    const store = new Map([[base + '.offline-complete', new Response('ready')]]);
+    const sw = createWorker(store, async url => new Response(url), 'v1', variants, agent);
+    await sw.install();
+    assert.ok(store.has(base + '.offline-complete-' + expected));
+    assert.ok(!store.has(base + '.offline-complete'));
+    for (const [file, version, , profile] of variants)
+      assert.equal(store.has(base + file + '?v=' + version), profile === expected);
+  }
 });

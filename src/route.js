@@ -14,6 +14,9 @@ export const DIVE_SPEED = 0.75;
 export const SUBMERGED = 0.4;
 export const BURST_SECONDS = 0.5;
 export const BURST_SPEED = 11.5;
+export const PICKUP_STOP = 0.10;
+export const PICKUP_BOOST = 0.56;
+const PICKUP_SPEED = 6.4;
 export const THIRD_FALL = SECOND_FALL + 228;
 export const FALLS = [FALL, SECOND_FALL, THIRD_FALL];
 // Both the prompt and the collision check refer to the same takeoff zone.
@@ -214,6 +217,7 @@ export function makePlayer() {
     vy: 0,
     dive: 0,
     burst: 0,
+    foodStop: 0,
     foodBoost: 0,
     landingBoost: false,
     breaching: false,
@@ -234,7 +238,10 @@ export function makePlayer() {
 }
 
 export function advancePlayer(player, controls, dt) {
-  if (player.dead || player.carried) return { splashed: false, complete: false };
+  if (player.dead || player.carried) {
+    player.foodBoost = 0;
+    return { splashed: false, complete: false };
+  }
   player.grace = Math.max(0, player.grace - dt);
   player.slowed = safeWater(player.s) ? 0 : Math.max(0, player.slowed - dt);
   // A short entry and a gentler rise. Depth itself is limited by the bed,
@@ -288,8 +295,10 @@ export function advancePlayer(player, controls, dt) {
   // Integrate only the active fraction of the step. The extra displacement
   // must never qualify as a run-up or change the trajectory over a lip.
   if (uncontrolled || player.attemptingFall) player.burst = player.foodBoost = 0;
+  // Integrate a kick that peaks on release and tapers back to swimming speed.
+  const boostTime = Math.min(dt, player.foodBoost);
   const extraDistance = Math.max(0, BURST_SPEED - player.speed) * Math.min(dt, player.burst)
-    + 1.8 * Math.min(dt, player.foodBoost);
+    + PICKUP_SPEED * boostTime * (player.foodBoost - boostTime / 2) / PICKUP_BOOST;
   player.burst = Math.max(0, player.burst - dt);
   player.foodBoost = Math.max(0, player.foodBoost - dt);
   let nextS = Math.max(backstop, player.s + player.speed * dt + extraDistance);
@@ -373,9 +382,25 @@ export function advanceFrame(player, controls, seconds, onSplash, onStep) {
   let landed = false;
   let complete = false;
   for (let i = 0; i < steps && !complete && !player.dead; i++) {
+    // A pickup can land partway through this frame. Consume real time here,
+    // before advancing the swimmer, race clock, opponents or predators.
+    let moving = seconds / steps;
+    if (player.foodStop > 0) {
+      const held = Math.min(moving, player.foodStop);
+      player.foodStop -= held;
+      moving -= held;
+      if (player.foodStop < 1e-9) {
+        player.foodStop = 0;
+        player.foodBoost = PICKUP_BOOST;
+        if (!player.airborne && player.dive < SUBMERGED) {
+          onSplash?.(player.x, waterLevel(player.s), player.s, 1.65);
+        }
+      }
+      if (moving < 1e-9) continue;
+    }
     const timeScale = raceTimeScale(player);
     const airborne = player.airborne;
-    const step = (seconds / steps) * timeScale;
+    const step = moving * timeScale;
     const before = player.s;
     const event = advancePlayer(player, controls, step);
     onStep?.(step, before, event.complete);

@@ -27,9 +27,9 @@ export default defineConfig({
     name: 'ishikari-offline',
     apply: 'build',
     // The Pages build explicitly excludes the development-only BGM page.
-    async writeBundle({ dir }) {
+    async writeBundle({ dir }, bundle) {
       const out = resolve(dir);
-      await buildPwa(out, out === resolve('docs'));
+      await buildPwa(out, out === resolve('docs'), bundle);
     },
   }],
 });

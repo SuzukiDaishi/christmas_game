@@ -145,24 +145,134 @@ export function createCelebration(scene) {
     points.needsUpdate=true;
   }
 
-  function awards(camera,elapsed,winners) {
-    const portrait=camera.aspect<1;
-    const zoom=THREE.MathUtils.smoothstep(elapsed,1.4,3.3)*(1-THREE.MathUtils.smoothstep(elapsed,4.4,6.0));
+  // A single draw call for three timed volleys. Use the shot clock rather
+  // than integrating particles, so a dropped frame never delays a downbeat.
+  const bursts = [1.2,4.4,6];
+  const perBurst=128;
+  const foil = new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
+    new THREE.MeshBasicMaterial({side:THREE.DoubleSide,toneMapped:false}), bursts.length*perBurst);
+  foil.frustumCulled = false;
+  foil.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const colors = [0xffdf78,0xffb328,0xfff5c4,0xff8d38,0xfffffa,0x87e2d7];
+  for (let i=0;i<foil.count;i++) foil.setColorAt(i,new THREE.Color(colors[(i*7+(i>>2))%colors.length]));
+  const piece = new THREE.Object3D();
+  podium.add(foil);
+  function scatter(elapsed) {
+    let count=0;
+    for (let i=0;i<bursts.length*perBurst;i++) {
+      const volley=Math.floor(i/perBurst);
+      const t=elapsed-bursts[volley]-(i%17)*.024;
+      if (t<0 || t>3.02) continue;
+      const angle=i*2.399963;
+      const side=i%2 ? 1 : -1;
+      const flight=1-Math.exp(-2*t);
+      const y=.42+(3.8+1.6*Math.cos(angle))*flight-1.77*t;
+      if (y<.06) continue;
+      const lane = volley===1 ? .83 : 2.6;
+      piece.position.set(side*(lane-flight*(1.33+2.17*Math.sin(angle)))+.15*Math.sin(t*6+angle),
+        y,Math.sin(angle*3.72)*flight*1.64-.32);
+      piece.rotation.set(angle+t*5.4,t*8.1+angle*3,angle+t*2.8);
+      piece.scale.set(.042,.108+.031*Math.cos(angle),1);
+      piece.updateMatrix();
+      foil.setMatrixAt(count++,piece.matrix);
+    }
+    foil.count=count;
+    foil.instanceMatrix.needsUpdate=true;
+  }
+
+  // The light sits behind the fish. The label moves with its actual podium
+  // step, including when the player's silver or bronze is out on a wing.
+  const sun = sprite(texture(512,ctx=>{
+    const g=ctx.createRadialGradient(0,0,0,0,0,256);
+    g.addColorStop(0,'#fffce8');
+    g.addColorStop(.27,'#ffbf50ab');
+    g.addColorStop(1,'#ffbc3200');
+    ctx.translate(256,256);
+    ctx.fillStyle=g;
+    ctx.globalAlpha=.52;
+    ctx.fillRect(-256,-256,512,512);
+    ctx.globalAlpha=1;
+    for (let i=0;i<32;i++) {
+      ctx.rotate(Math.PI/16);
+      ctx.beginPath();
+      ctx.moveTo(0,0);
+      ctx.lineTo(-7,256);
+      ctx.lineTo(i%2 ? 9 : 19,256);
+      ctx.fill();
+    }
+  }),0xffffff,true);
+  const badge = sprite(texture(256,ctx=>{
+    ctx.translate(128,128);
+    ctx.fillStyle='#fff3bb';
+    ctx.shadowColor='#482100';
+    ctx.shadowBlur=8;
+    ctx.shadowOffsetY=3;
+    ctx.font='italic 900 59px Arial';
+    ctx.textAlign='center';
+    ctx.strokeStyle='#482100ba';
+    ctx.lineWidth=6;
+    ctx.strokeText('YOU',0,12);
+    ctx.fillText('YOU',0,12);
+    ctx.beginPath();
+    ctx.moveTo(-14,28);ctx.lineTo(14,28);ctx.lineTo(0,44);
+    ctx.fill();
+    for (const dir of [-1,1]) {
+      ctx.save();
+      ctx.scale(dir,1);
+      for (let i=0;i<6;i++) {
+        ctx.beginPath();
+        ctx.ellipse(77+34*Math.sin(.36*i),35-i*14,6,13,.96-i*.32,0,Math.PI*2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }),0xffffff);
+  badge.scale.setScalar(1.12);
+  badge.renderOrder=8;
+  badge.material.depthTest=false;
+  podium.add(sun,badge);
+
+  function awards(camera,elapsed,winners,place,still) {
+    const portrait=camera.aspect<=1;
+    const won=place>=0;
+    const smooth=(a,b)=>THREE.MathUtils.smoothstep(elapsed,a,b);
+    const zoom=still ? 0 : won ? smooth(1.2,3.3)*(1-smooth(4.5,6)) : .32*(1-smooth(.4,6.75));
     const fov=portrait ? 53 : 42;
-    const distance=Math.max(5.4, (portrait ? 3.05 : 4.1)/(camera.aspect*Math.tan(fov*Math.PI/360)));
-    const z=distance*(1-.32*zoom);
-    const shift=portrait ? 0 : z*Math.tan(fov*Math.PI/360)*camera.aspect*.33;
+    const distance=Math.max(5.4, (portrait ? 3.1 : 4.92)/(camera.aspect*Math.tan(fov*Math.PI/360)));
+    const z=distance*(1-.3*zoom);
+    const shift=portrait ? 0 : z*Math.tan(fov*Math.PI/360)*camera.aspect*.366;
+    const aim=center-shift+(won ? offsets[place]*zoom : 0);
     camera.fov=fov;
     camera.updateProjectionMatrix();
-    camera.position.set(center+Math.sin(elapsed*.92)*.3,level+1.6+z*.106,-FINISH+z);
-    camera.lookAt(center-shift,level+1.06+(portrait?-z*.177:.1)+zoom*.39,-FINISH);
+    const sway=still ? 0 : Math.sin(elapsed*.94)*.36;
+    camera.position.set(aim+sway,level+1.72+z*.093,-FINISH+z);
+    camera.lookAt(aim,level+1.20+(portrait?-z*.161:0)+zoom*.28,-FINISH);
+    foil.visible=won && !still;
+    if (foil.visible) scatter(elapsed);
+    sun.visible=badge.visible=won;
+    if (won) {
+      const pulse=still ? 0 : Math.max(...bursts.map(beat=>elapsed<beat ? 0 : Math.exp(-4*(elapsed-beat))));
+      sun.material.rotation=still ? 0 : elapsed*.23;
+      sun.material.opacity=still ? .6 : .22+.41*smooth(.65,1.2)+.37*pulse;
+      sun.scale.setScalar(4.1+pulse*1.7);
+      sun.position.set(offsets[place],heights[place]+.38,-.52);
+      badge.material.opacity=still ? 1 : smooth(.94,1.2);
+    }
     steps.forEach((step,i)=>{
       const fish=winners[i];
       step.visible=!!fish;
       if (!fish) return;
+      const mine=i===place;
+      const at=mine ? 1.2 : .48+i*.18;
+      const lift=won && !still ? smooth(at-.45,at) : 1;
+      step.position.y=(lift-1)*heights[i]*.88;
+      step.children[0].material.emissiveIntensity=mine ? .34 : won ? .12 : .035;
       fish.visible=true;
-      fish.position.set(center+offsets[i],level+heights[i]+.36+.065*Math.sin(elapsed*3+i),-FINISH);
-      fish.rotation.set(.05, (i===2?1:-1)*(1.32+.15*Math.sin(elapsed*1.5+i)),
+      const arc=mine && !still ? Math.sin(Math.PI*THREE.MathUtils.clamp((elapsed-1.06)/.7,0,1)) : 0;
+      const height=heights[i]+step.position.y+.36+(still ? 0 : .065*Math.sin(elapsed*3+i))+arc*.37;
+      fish.position.set(center+offsets[i],level+height,-FINISH);
+      if (mine) badge.position.set(offsets[i],height+.62,.05);
+      fish.rotation.set(.05+.21*arc, (i===2?1:-1)*(1.32+.15*Math.sin(elapsed*1.5+i)),
         (fish.userData.previewRoll||0)+.07*Math.cos(elapsed*3+i),'YXZ');
     });
   }

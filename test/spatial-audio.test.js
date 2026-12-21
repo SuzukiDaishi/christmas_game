@@ -86,6 +86,43 @@ function fakeContext() {
   };
 }
 
+test('mobile defers ending music and decodes only the earned album cue', async t => {
+  const requests = [];
+  const context = fakeContext();
+  context.decodeAudioData = async () => ({ duration: 10 });
+  const original = globalThis.document;
+  globalThis.document = { baseURI: 'https://example.test/game/' };
+  t.after(() => {
+    if (original === undefined) delete globalThis.document;
+    else globalThis.document = original;
+  });
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url.pathname.split('/').at(-1));
+    return new Response('clip');
+  });
+  const audio = new RiverAudio(context, undefined, undefined, { lite: true });
+  assert.equal(requests.length, 3);
+  await audio.ready;
+  assert.equal(requests[0], 'lace-game-pulse-clean.mp3');
+  assert.ok(requests.includes('fathoms.mp3'));
+  assert.ok(requests.includes('splash-a.wav'));
+  assert.ok(!requests.some(file => /headwaters|riverlight|undertow|keepsakes/.test(file)));
+  const beforeFinish = requests.length;
+  const race = createRace();
+  const camera = new PerspectiveCamera();
+  audio.update(race, camera, 0);
+  assert.equal(audio.finishReady, undefined);
+  race.player.s = 850;
+  audio.update(race, camera, 0);
+  await audio.finishReady;
+  assert.deepEqual(requests.slice(beforeFinish), ['headwaters.wav', 'riverlight.wav', 'undertow.wav']);
+  const beforeAlbum = requests.length;
+  await audio.prepareAlbum(2);
+  await audio.prepareAlbum(2);
+  await audio.prepareAlbum(0);
+  assert.deepEqual(requests.slice(beforeAlbum), ['keepsakes-2.mp3']);
+});
+
 test('race music shares the river low-pass without slowing or restarting on a dive', () => {
   const camera = new PerspectiveCamera();
   const race = createRace([], null);
@@ -152,6 +189,57 @@ test('late race music stops on death, reset and the handoff to the clear piano',
   assert.deepEqual([...audio.mixer.voices], [audio.piano]);
   assert.equal(audio.piano.panner.output, audio.mixer.master);
   assert.ok(!audio.piano.reverb && !audio.mixer.tail);
+});
+
+test('pickup chimes once per dish, answers on release and shares the water filter', () => {
+  const audio = new RiverAudio(fakeContext(), { pickup: {}, race: {} });
+  const camera = new PerspectiveCamera();
+  const race = createRace([], null);
+  race.phase = 'racing';
+  race.bag = [{ tier: 2 }];
+  race.player.foodStop = .075;
+  const tick = () => audio.update(race, camera, 1);
+  tick();
+  tick();
+  const chimes = [...audio.mixer.voices].filter(v => v.source.buffer === audio.clips.pickup);
+  assert.equal(chimes.length, 4);
+  assert.equal(chimes[0].source.when, 0);
+  assert.equal(chimes[1].source.when, .075);
+  assert.ok(chimes.every(v => v.panner.output === audio.mixer.surface));
+  assert.equal(audio.loops.get('race').source.playbackRate.value, 1);
+  audio.reset({ immediate: true });
+  race.bag = [{ tier: 0 }];
+  tick();
+  assert.equal(audio.mixer.voices.size, 3);
+});
+
+test('the death toll joins the title once, ignores submersion and clears on retry', () => {
+  const race = createRace([], null);
+  const camera = new PerspectiveCamera();
+  const audio = new RiverAudio(fakeContext(), { awards: {}, offPodium: {} });
+  race.phase = 'dead';
+  audio.update(race, camera, 1, 0);
+  assert.equal(audio.death, null);
+  audio.clips.death = { duration: 8.5 };
+  audio.update(race, camera, 1, 0.25);
+  const toll = audio.death;
+  assert.equal(toll.source.buffer, audio.clips.death);
+  assert.equal(toll.source.offset, 0.25);
+  assert.equal(toll.source.loop, false);
+  assert.equal(toll.panner.output, audio.mixer.master);
+  audio.muted = true;
+  audio.update(race, camera, 0, 2);
+  assert.equal(audio.mixer.master.gain.value, 0);
+  assert.deepEqual([...audio.mixer.voices], [toll]);
+  audio.reset();
+  assert.equal(audio.death, null);
+  assert.equal(audio.mixer.voices.size, 0);
+  audio.update(race, camera, 0, 9);
+  assert.equal(audio.death, null);
+  audio.update(race, camera, 0, 0);
+  assert.notEqual(audio.death, toll);
+  audio.reset({ immediate: true });
+  assert.equal(audio.mixer.voices.size, 0);
 });
 
 test('death releases only the race track into a three-second hall and quiets the river', () => {
@@ -229,11 +317,50 @@ test('the stereo piano rings into the awards and fades out', () => {
   assert.ok(peakAt(duration - 0.1) < 10);
 });
 
-test('the awards fanfare fits the 8.5-second podium shot', () => {
-  const wav = readFileSync(new URL('../src/riverlight.wav', import.meta.url));
-  const data = wav.indexOf('data');
-  assert.ok(data > 0);
-  assert.equal(wav.readUInt32LE(data + 4) / wav.readUInt32LE(28), 8.5);
+test('both awards cues fit the 8.5-second podium shot', () => {
+  for (const name of ['riverlight', 'undertow']) {
+    const wav = readFileSync(new URL(`../src/${name}.wav`, import.meta.url));
+    const data = wav.indexOf('data');
+    assert.ok(data > 0);
+    assert.equal(wav.readUInt32LE(data + 4) / wav.readUInt32LE(28), 8.5);
+  }
+});
+
+test('only fourth and fifth place hear the alternate awards cue', () => {
+  const camera = new PerspectiveCamera();
+  const clips = { awards: {}, offPodium: {} };
+  const audio = new RiverAudio(fakeContext(), clips);
+  for (const rank of [1, 2, 3, 4, 5]) {
+    const race = createRace([], null);
+    race.phase = 'finished';
+    race.player.finishTime = 10;
+    race.opponents.forEach((cpu, i) => {
+      cpu.finishTime = i < rank - 1 ? 6 + i : 11 + i;
+    });
+    audio.update(race, camera, 0);
+    audio.update(race, camera, 0, 0.2);
+    assert.equal(audio.awards.source.buffer, rank <= 3 ? clips.awards : clips.offPodium);
+    assert.equal(audio.mixer.voices.size, 1);
+    audio.reset({ immediate: true });
+  }
+});
+
+test('a tie at the podium cutoff follows the displayed order even if the cue loads late', () => {
+  const camera = new PerspectiveCamera();
+  const race = createRace([], null);
+  race.phase = 'finished';
+  race.player.finishTime = 10;
+  race.opponents[0].finishTime = 8;
+  race.opponents[1].finishTime = 9;
+  race.opponents[2].finishTime = 10;
+  race.opponents[3].dead = true;
+  const audio = new RiverAudio(fakeContext(), { awards: {} });
+  audio.update(race, camera, 0);
+  assert.equal(audio.awards, null);
+  audio.clips.offPodium = {};
+  audio.update(race, camera, 0, 0.3);
+  assert.equal(audio.awards.source.buffer, audio.clips.offPodium);
+  assert.equal(audio.awards.source.offset, 0.3);
 });
 
 test('the podium overlaps the piano once, honors mute and clears on skip', () => {

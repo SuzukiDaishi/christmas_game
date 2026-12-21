@@ -185,7 +185,10 @@ function swimOpponent(cpu, race, dt, splash) {
   if (event.complete) settle(cpu, crossing(race.time, dt, before, cpu.s));
 }
 
-export function positionInRace({ player, opponents }) {
+export function positionInRace(race) {
+  const { player, opponents } = race;
+  // Use the podium's tie order once all of the player's time is recorded.
+  if (player.finishTime != null) return finishOrder(race).indexOf(player) + 1;
   return (
     1 +
     opponents
@@ -273,6 +276,10 @@ export function finishStandings(race) {
     race.time += dt;
   }
   race.time = end;
+  return finishOrder(race);
+}
+
+function finishOrder(race) {
   return [...race.racers].sort((a, b) => (a.finishTime ?? Infinity) - (b.finishTime ?? Infinity));
 }
 

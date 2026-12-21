@@ -60,7 +60,7 @@ function gravel(root, stone, clock, low) {
   const hollow = [];
   const tones = [0x645343, 0x685b4c, 0x434441, 0x918270, 0xa4997c, 0x504941, 0x38404a, 0xb5a991];
   for (let lane = -2; lane <= 2; lane++) {
-    const count = lane === 0 ? (low ? 1200 : 2150) : 300;
+    const count = !stone ? (lane ? 45 : 260) : lane === 0 ? (low ? 1200 : 2150) : 300;
     for (let i = 0; i < count; i++) {
       const a = random() * 6.28;
       const d = 0.70 * random() ** (lane === 0 ? 1.22 : 0.67);
@@ -78,6 +78,10 @@ function gravel(root, stone, clock, low) {
       if (!lane && d < 0.14) hollow.push(pebble);
       pebbles[lane ? 0 : d > 0.24 ? 1 : 2].push(pebble);
     }
+  }
+  if (!stone) {
+    batch(root, irregularGeometry(1, 0, 0.09), new THREE.MeshLambertMaterial({ color: 0x998d7d }), pebbles.flat());
+    return hollow;
   }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.73, map: stone.map, normalMap: stone.normalMap,
     normalScale: new THREE.Vector2(0.4, 0.4) });
@@ -138,8 +142,8 @@ export function createRedd(scene, stone, clock, low) {
   root.position.set(x, y, z);
   scene.add(root);
   const random = seeded(1007);
-  const material = eggMaterial(clock);
-  const ball = new THREE.SphereGeometry(1, low ? 10 : 18, low ? 7 : 13);
+  const material = stone ? eggMaterial(clock) : new THREE.MeshLambertMaterial({ emissive: 0x4d1503 });
+  const ball = stone ? new THREE.SphereGeometry(1, low ? 10 : 18, low ? 7 : 13) : new THREE.IcosahedronGeometry(1, 0);
   const eggs = clutch(gravel(root, stone, clock, low), random);
   const groups = new Map();
   for (let lane = -2; lane <= 2; lane++) {

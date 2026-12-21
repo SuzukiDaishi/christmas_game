@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { makePlayer, advanceFrame, riverCenter, FALLS, waterLevel, FINISH } from '../src/route.js';
+import { makePlayer, advanceFrame, riverCenter, FALLS, waterLevel, FINISH, PICKUP_STOP, PICKUP_BOOST } from '../src/route.js';
 import { createRace, advanceRace, createSourceRace, finishStandings, positionInRace } from '../src/race.js';
 import { dishes } from '../src/dishes.js';
 import { bankDishes, collectNearby, dishGuide, drawDish, loadCollection, placeDishes } from '../src/collection.js';
@@ -69,9 +69,11 @@ test('all five courseside items boost once, registration is unique and only for 
     const n=r.bag.length;
     Object.assign(r.player,{x:item.x,s:item.s,foodBoost:0});
     collectNearby(r);
-    assert.ok(r.player.foodBoost>0);
-    r.player.foodBoost=0;
+    assert.equal(r.player.foodStop,PICKUP_STOP);
+    assert.equal(r.player.foodBoost,0);
+    r.player.foodStop=0;
     collectNearby(r);
+    assert.equal(r.player.foodStop,0);
     assert.equal(r.player.foodBoost,0);
     assert.equal(r.bag.length,n+1);
   }
@@ -90,6 +92,54 @@ test('all five courseside items boost once, registration is unique and only for 
   placeDishes(fresh,dishes,known);
   assert.equal(fresh.bag.length,0);
 });
+
+test('pickup freezes the whole race, then releases one splash and the buffered jump',()=>{
+  const race=createRace([],null);
+  race.phase='racing';
+  placeDishes(race,dishes,new Set());
+  const p=race.player, item=race.pickups[0];
+  Object.assign(p,{s:item.s-1,x:item.x,speed:7});
+  let splashes=0;
+  const splash=()=>splashes++;
+  const first=advanceRace(race,sprint,1/30,splash);
+  assert.equal(race.bag.length,1);
+  assert.ok(first.elapsed>0 && first.elapsed<1/30);
+  assert.equal(first.elapsed,race.time);
+  assert.equal(p.foodBoost,0);
+  p.jumpBuffer=.12;
+  const positions=race.racers.map(f=>f.s);
+  const pause=advanceRace(race,sprint,p.foodStop,splash);
+  assert.equal(pause.elapsed,0);
+  assert.equal(race.time,first.elapsed);
+  assert.deepEqual(race.racers.map(f=>f.s),positions);
+  assert.equal(p.jumpBuffer,.12);
+  assert.equal(p.foodStop,0);
+  assert.equal(p.foodBoost,PICKUP_BOOST);
+  assert.equal(splashes,1);
+  advanceRace(race,sprint,1/60,splash);
+  assert.ok(p.airborne);
+  assert.equal(race.bag.length,1);
+});
+
+for (const fps of [15, 60, 144]) {
+  test('pickup time and distance survive partial frames at '+fps+' fps',()=>{
+    const race=createRace([],null);
+    race.phase='racing';
+    placeDishes(race,dishes,new Set());
+    const p=race.player, item=race.pickups[0];
+    Object.assign(p,{s:item.s,x:item.x,speed:7.69});
+    collectNearby(race);
+    let splashes=0;
+    for(let i=0;i<fps;i++) advanceRace(race,sprint,1/fps,()=>splashes++);
+    assert.ok(Math.abs(race.time-(1-PICKUP_STOP))<1e-8);
+    assert.ok(Math.abs(p.s-item.s-7.69*race.time-1.792)<1e-6);
+    assert.equal(splashes,1);
+    assert.equal(p.foodBoost,0);
+    assert.equal(p.foodStop,0);
+    assert.equal(race.bag.length,1);
+  });
+}
+
 for(const fps of [15,60,120]){
   test('three short dive jumps recover about five metres at '+fps+' fps',()=>{
     const p=makePlayer(), other=makePlayer();

@@ -67,9 +67,12 @@ export function createBearView(scene, model, count) {
     return actor;
   });
 
-  return function update(bears, time, dt, splash) {
+  return function update(bears, time, dt, splash, focus) {
     bears.forEach((bear, i) => {
       const { body, head, arms, legs, wrists } = rigs[i];
+      // Distant animation is visual only. The hunt still advances for every racer.
+      body.visible = focus == null || Math.abs(bear.s - focus) <= 80;
+      if (!body.visible) return;
       const wind = bear.phase === 'swipe';
       const recovery = bear.phase === 'recover';
       const t = bear.age;

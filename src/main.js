@@ -1,11 +1,8 @@
 import * as THREE from 'three';
+import './outcomes.css';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import salmonModel from '../models/salmon fish 3d model.glb?url';
-import silverModel from '../models/salmon fish 3d model (1).glb?url';
-import filletModel from '../models/salmon fillet 3d model.glb?url';
-import bearModel from '../models/実写のヒグマ3dモデル.glb?url';
-import eagleModel from '../models/bald eagle 3d model.glb?url';
-import ravenModel from '../models/black raven 3d model.glb?url';
+import { quality, lite, raceSaveState } from './app.js';
+import { mobileResolution } from './quality.js';
 import { advanceEagle, flightFocus, threatenedByBird } from './eagle.js';
 import { createBirdViews } from './eagle-view.js';
 import { RiverAudio } from './river-audio.js';
@@ -14,9 +11,7 @@ import { animateSwimmer } from './swim.js';
 import { createBearView } from './bear-view.js';
 import { createImpacts } from './impact.js';
 import { createSelection } from './selection.js';
-import { addScenery, sunDirection } from './scenery.js';
 import { lightBelowSurface } from './optics.js';
-import { addWater } from './water.js';
 import { fanTail, reddCamera } from './redd.js';
 import {
   advanceRace,
@@ -47,12 +42,14 @@ import {
   nextFall,
   nearestFall,
   FINISH,
+  PICKUP_BOOST,
   riverbed,
   riverCenter,
   START,
   waterLevel,
 } from './route.js';
 import { createCelebration } from './celebration.js';
+import { drawPickup } from './pickup-fx.js';
 import { bankDishes, dishGuide, placeDishes, revealDuration } from './collection.js';
 import { dishes } from './dishes.js';
 import { known, reveal, tint } from './museum.js';
@@ -123,7 +120,6 @@ const swimTime = { value: 0 };
 const spines = new WeakMap();
 const pixels = new THREE.Vector2();
 const params = new URLSearchParams(location.search);
-const quality = params.get('quality');
 const practice = params.get('start') === 'forest';
 const ruralPractice = params.get('start') === 'rural';
 const sourcePractice = params.get('start') === 'source';
@@ -143,14 +139,17 @@ if (sourcePractice) {
   document.querySelector('.course-info strong').textContent = '森エリア練習　大函から源流へ';
   document.querySelector('.result-label').textContent = 'FOREST PRACTICE';
 }
-const lowQuality = quality === 'low' || (quality !== 'high' && matchMedia('(pointer: coarse)').matches);
+const lowQuality = quality !== 'high';
 
 const mobile = matchMedia('(pointer: coarse)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const pickupFlare = byId('pickup-flare');
 let controller = () => ({});
 let pendingDiveJump = false;
 let capturedBreach = false;
 let backingUp = false;
 let lastBag = 0;
+let lastRank = null;
 let mode = 'loading';
 let race = newRace();
 let player = race.player;
@@ -192,6 +191,7 @@ addEventListener('blur', clearInput);
 document.addEventListener('visibilitychange', clearInput);
 
 function setMode(next) {
+  if (lite) raceSaveState(next);
   mode = next;
   ui.game.dataset.mode = next;
   ui.game.classList.remove('spawning');
@@ -207,8 +207,10 @@ function setMode(next) {
   ui.choose.hidden = !playing;
   ui['play-hud'].hidden = !playing;
   ui.finish.hidden = next !== 'complete';
+  if (next !== 'complete') delete ui.game.dataset.result;
   if (next === 'complete') {
     const rank = positionInRace(race);
+    ui.game.dataset.result = ['gold','silver','bronze'][rank - 1] ?? 'missed';
     ui['result-time'].textContent = rank + '位 / 5体　　' + formatTime(race.time);
     ui.continue.focus();
   }
@@ -306,6 +308,31 @@ ui.start.addEventListener('click', () => {
 ui.region.addEventListener('animationend', () => {
   ui.region.hidden = true;
 });
+ui.rank.addEventListener('animationend', () => {
+  ui.rank.parentElement.classList.remove('rank-up');
+});
+
+function setLabel(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+function updateRank() {
+  const rank = race.phase === 'racing' ? positionInRace(race) : null;
+  if (rank === lastRank) return;
+  const gained = rank !== null && lastRank !== null && rank < lastRank;
+  lastRank = rank;
+  const placing = ui.rank.parentElement;
+  ui.rank.textContent = rank ?? '–';
+  placing.classList.toggle('leading', rank === 1);
+  // A second pass can happen before the first number has settled.
+  if (gained && placing.classList.contains('rank-up')) {
+    for (const animation of placing.getAnimations({ subtree: true })) {
+      animation.currentTime = 0;
+      animation.play();
+    }
+  }
+  placing.classList.toggle('rank-up', gained);
+}
 
 function updateHud() {
   const bridgeExit = BRIDGE + BRIDGE_WIDTH / 2;
@@ -314,7 +341,7 @@ function updateHud() {
   const reached = lip === Infinity;
   const routeProgress = courseProgress(player.s);
   const remaining = Math.ceil(Math.max(0, (reached ? FINISH : beforeBridge ? bridgeExit : lip) - player.s));
-  ui.place.textContent = beforeBridge
+  setLabel(ui.place, beforeBridge
     ? '石狩川 · 旭橋下流'
     : reached
       ? '石狩川源流 · 石狩沢'
@@ -324,8 +351,8 @@ function updateHud() {
           : '石狩川 · 大雪山の原生林'
         : player.s >= FALL
           ? '石狩川 · 上川盆地の田園'
-          : '石狩川 · 旭橋上流';
-  ui.objective.textContent =
+          : '石狩川 · 旭橋上流');
+  setLabel(ui.objective,
     mode === 'complete'
       ? '到着'
       : beforeBridge
@@ -334,11 +361,10 @@ function updateHud() {
           ? '浅瀬の産卵床へ'
           : lip === FALL
             ? '最初の滝を越える'
-            : FALLS.indexOf(lip) + 1 + 'つ目の滝を越える';
-  const onGrid = race.phase === 'grid' || race.phase === 'countdown';
-  ui.rank.textContent = onGrid ? '–' : String(positionInRace(race));
-  ui.timer.textContent = formatTime(race.time);
-  byId('collected').textContent = '料理 ' + race.bag.length + '/' + race.pickups.length;
+            : FALLS.indexOf(lip) + 1 + 'つ目の滝を越える');
+  updateRank();
+  setLabel(ui.timer, formatTime(race.time));
+  setLabel(byId('collected'), '料理 ' + race.bag.length + '/' + race.pickups.length);
   const pad = controller();
   ui.game.classList.toggle('with-pad', !!pad.connected && !mobile.matches);
   const guide = race.phase === 'racing' && dishGuide(race);
@@ -347,19 +373,25 @@ function updateHud() {
   if (guide) {
     const arrow = guide.direction < 0 ? '↖' : guide.direction > 0 ? '↗' : '↑';
     const label = arrow + '　料理まで ' + guide.distance + ' m';
-    if (marker.textContent !== label) marker.textContent = label;
+    setLabel(marker, label);
     marker.style.color = tint[guide.tier];
   }
-  byId('burst').hidden = !(player.burst > 0 || player.foodBoost > 0);
-  ui.game.classList.toggle('boosting', player.burst > 0 || player.foodBoost > 0);
+  const boosting = !player.foodStop && (player.burst > 0 || player.foodBoost > 0);
+  byId('burst').hidden = !boosting;
+  ui.game.classList.toggle('boosting', boosting);
   if (race.bag.length > lastBag) {
     lastBag = race.bag.length;
     const dish = race.bag.at(-1);
     const found = byId('found');
-    found.textContent = '＋ ' + dish.name;
+    found.textContent = dish.name;
     found.style.color = tint[dish.tier];
     found.hidden = false;
-    const animation = found.animate([{opacity:1},{opacity:1,offset:.7},{opacity:0,transform:'translate(-50%,-14px)'}],{duration:1400});
+    const pop = reducedMotion.matches ? [] : [
+      { transform: 'translateX(-50%) scale(.8)' },
+      { transform: 'translateX(-50%) scale(1.13)', offset: .08 },
+      { transform: 'translateX(-50%) scale(1)', offset: .18 },
+    ];
+    const animation = found.animate([...pop, {opacity:1,offset:.72},{opacity:0}],{duration:1500});
     animation.onfinish = () => { if (!found.getAnimations().length) found.hidden=true; };
   }
   ui['grid-guide'].hidden = race.phase !== 'grid';
@@ -391,7 +423,7 @@ function updateHud() {
   const zone = takeoffZone(lip);
   const safe = safeWater(player.s);
   const distance = zone && safe ? toFall.toFixed(1) : remaining;
-  ui.distance.textContent = mode === 'complete' ? 'ゴール' : distance + ' m';
+  setLabel(ui.distance, mode === 'complete' ? 'ゴール' : distance + ' m');
 
   let text = '';
   const ready = !player.airborne && canClearFall(lip, player.s, player.speed);
@@ -418,7 +450,7 @@ function updateHud() {
       : pad.connected ? 'LT / L2 で潜って A / × で跳ぶと加速' : 'E で潜って Space で跳ぶと加速';
   }
   if (backingUp) text = 'もう一度助走中…';
-  if (ui.message.textContent !== text) ui.message.textContent = text;
+  setLabel(ui.message, text);
   ui.message.classList.toggle('ready', ready);
   ui.message.classList.toggle('danger', !!targeted || nearby || player.thrown || player.carried);
   ui.message.classList.toggle('bird-cue', cue);
@@ -438,7 +470,7 @@ function updateTags(camera) {
   });
 }
 
-function addLights(scene) {
+function addLights(scene, sunDirection) {
   scene.add(new THREE.HemisphereLight(0xc5ddec, 0x9e8b6d, 1.65));
   const sun = new THREE.DirectionalLight(0xffe4ba, 2.95);
   sun.position
@@ -464,10 +496,9 @@ function addLights(scene) {
   };
 }
 
-async function loadFish(url, name) {
+async function loadFish(url, name, fillet = false) {
   const gltf = await new GLTFLoader().loadAsync(url);
   const model = gltf.scene;
-  const fillet = url === filletModel;
   const previewRoll = fillet ? 1.78 : 0;
   if (fillet) {
     // Align the thick end with the swimming direction (-Z), sliced face up.
@@ -483,7 +514,7 @@ async function loadFish(url, name) {
   model.position.sub(bounds.getCenter(new THREE.Vector3()));
   model.traverse((mesh) => {
     if (!mesh.isMesh) return;
-    mesh.frustumCulled = false;
+    mesh.frustumCulled = lite;
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const material of materials) {
       // Keep three selectable skins resident without three 4K textures on mobile.
@@ -497,7 +528,7 @@ async function loadFish(url, name) {
         map.needsUpdate = true;
       }
       // A shallow relief from the scan catches light as the surface flexes.
-      material.bumpMap = map;
+      if (!lite) material.bumpMap = map;
       material.bumpScale = fillet ? 0.0018 : 0.0011;
       material.roughness = fillet ? 0.26 : 0.31;
       mesh.receiveShadow = true;
@@ -523,7 +554,7 @@ function bindSwimShader(fish, brightness) {
     for (const material of [mesh.material].flat()) {
       material.customProgramCacheKey = () => 'swim-' + fish.userData.fillet;
       material.onBeforeCompile = (shader) => {
-        lightBelowSurface(shader, clock);
+        if (!lite) lightBelowSurface(shader, clock);
         spine.bind(shader);
         if (fish.userData.fillet) {
           shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
@@ -534,6 +565,12 @@ function bindSwimShader(fish, brightness) {
           `);
         }
         shader.uniforms.brightness = light;
+        if (lite) {
+          shader.fragmentShader = 'uniform float brightness;\n' + shader.fragmentShader.replace(
+            '#include <opaque_fragment>', 'outgoingLight *= brightness;\n#include <opaque_fragment>',
+          );
+          return;
+        }
         // Soft sky glints along the wet flanks, following the fish in the jump.
         shader.fragmentShader =
           'uniform float brightness, sprayLight;\n' +
@@ -584,10 +621,11 @@ function updateCamera(camera, dt) {
     fov = reddCamera(player.spawn, portrait, desired, look);
   } else if (player.dead) {
     const yaw = player.deathYaw;
-    const distance = portrait ? 4.5 : 3.6;
+    const retreat = reducedMotion.matches ? 0 : THREE.MathUtils.smoothstep(player.deathAge ?? 0, .4, 5);
+    const distance = (portrait ? 4.5 : 3.6) + 1.25 * retreat;
     desired.set(
       player.x + distance * Math.sin(yaw + 0.55),
-      landingLevel + 2.55,
+      landingLevel + 2.55 + 3.8 * retreat,
       -reach + distance * Math.cos(yaw + 0.55),
     );
     look.set(player.x, landingLevel + 0.2, -reach);
@@ -751,7 +789,10 @@ function updateCamera(camera, dt) {
     cameraReady = false;
     inCut = cinematic;
   }
-  if (player.burst > 0 && !cinematic) fov += 8 * Math.min(1,player.burst*7);
+  if (!cinematic && !player.dead && !player.spawn) {
+    const kick = reducedMotion.matches ? 0 : 11 * player.foodBoost / PICKUP_BOOST;
+    fov += Math.max(kick, 8 * Math.min(1, player.burst * 7));
+  }
   const ease = cameraReady ? 1 - Math.exp(-(cinematic ? 24 : 13) * dt) : 1;
   // Track world translation without lag. Damping only the relative offset
   // keeps the camera close at high swimming speeds.
@@ -775,6 +816,30 @@ function updateCamera(camera, dt) {
   cameraReady = true;
 }
 
+// Opt-in on-device diagnostics. Use wall time before the simulation caps it.
+function createFrameStats(renderer) {
+  const output = document.createElement('div');
+  output.style.cssText = 'position:fixed;top:0;left:0;z-index:99;pointer-events:none;background:#001b;color:white;font:11px monospace';
+  document.body.append(output);
+  let elapsed = 0;
+  const samples = [];
+  return ms => {
+    if (!ms) {
+      if (output.textContent) output.textContent = '';
+      elapsed = samples.length = 0;
+      return;
+    }
+    samples.push(ms);
+    elapsed += ms;
+    if (elapsed < 1000) return;
+    const fps = Math.round(samples.length * 1000 / elapsed);
+    samples.sort((a, b) => a - b);
+    const p95 = Math.round(samples[Math.ceil(samples.length * 0.95) - 1]);
+    output.textContent = quality + ' ' + fps + ' fps / p95 ' + p95 + ' ms / ×' + renderer.getPixelRatio();
+    elapsed = samples.length = 0;
+  };
+}
+
 function updateFish({ fish, phase }, swimmer, dt) {
   const fan = swimmer.spawn ? fanTail(swimmer.spawn.age) : 0;
   animateSwimmer(fish, spines.get(fish), swimmer, dt, race.time, phase.value, fan);
@@ -789,15 +854,17 @@ export async function boot({ audio, goHome, fail, controls }) {
     powerPreference: 'high-performance',
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, lowQuality ? 1 : 1.35));
+  const sampleResolution = lite && devicePixelRatio >= 1.25 ? mobileResolution() : null;
+  const stats = params.get('stats') === '1' ? createFrameStats(renderer) : null;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.03;
   renderer.shadowMap.enabled = !lowQuality;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
-  scene.background = dryFog;
   scene.fog = new THREE.FogExp2(dryFog, 0.0048);
-  const camera = new THREE.PerspectiveCamera(56, 1, 0.036, 730);
+  scene.background = lite ? scene.fog.color : dryFog;
+  const camera = new THREE.PerspectiveCamera(56, 1, 0.036, lite ? 180 : 730);
   const resize = () => {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
@@ -807,15 +874,18 @@ export async function boot({ audio, goHome, fail, controls }) {
   };
   resize();
   addEventListener('resize', resize);
-  const moveSun = addLights(scene);
+  const { addScenery, addWater, sunDirection, assets } = lite
+    ? await import('./mobile-world.js')
+    : await import('./desktop-world.js');
+  const moveSun = addLights(scene, sunDirection);
   const [{ skySubmerged, updateForest, updateRedd }, autumn, silver, fillet, grizzly, eagle, raven] = await Promise.all([
     addScenery(scene, clock, lowQuality),
-    loadFish(salmonModel, '秋サケ'),
-    loadFish(silverModel, '銀毛のサケ'),
-    loadFish(filletModel, '切り身'),
-    new GLTFLoader().loadAsync(bearModel),
-    new GLTFLoader().loadAsync(eagleModel),
-    new GLTFLoader().loadAsync(ravenModel),
+    loadFish(assets.salmon, '秋サケ'),
+    loadFish(assets.silver, '銀毛のサケ'),
+    loadFish(assets.fillet, '切り身', true),
+    new GLTFLoader().loadAsync(assets.bear),
+    new GLTFLoader().loadAsync(assets.eagle),
+    new GLTFLoader().loadAsync(assets.raven),
   ]);
   const water = addWater(scene, clock, lowQuality);
   const celebration = createCelebration(scene);
@@ -823,7 +893,7 @@ export async function boot({ audio, goHome, fail, controls }) {
   const showBears = createBearView(scene, grizzly.scene, race.bears.length);
   const impacts = createImpacts(scene);
   const models = { autumn, silver, fillet };
-  const picker = createSelection(renderer, [autumn, silver, fillet]);
+  const picker = createSelection(renderer, [autumn, silver, fillet], lite);
   let playerModel;
   let rivals = [];
   let submersion = 0;
@@ -867,6 +937,7 @@ export async function boot({ audio, goHome, fail, controls }) {
 
   function restart() {
     sound?.reset();
+    ceremonyAge = 0;
     impacts.reset();
     playerModel.fish.visible = true;
     removeRivals();
@@ -878,6 +949,7 @@ export async function boot({ audio, goHome, fail, controls }) {
     celebration.reset(race.pickups);
     backingUp = false;
     byId('found').hidden = true;
+    pickupFlare.hidden = true;
     lastBag = 0;
     player = race.player;
     ui.region.hidden = true;
@@ -912,7 +984,7 @@ export async function boot({ audio, goHome, fail, controls }) {
     // without usable audio can still run the whole race.
     if (!sound && window.AudioContext) {
       try {
-        sound = new RiverAudio(audio ?? new AudioContext());
+        sound = new RiverAudio(audio ?? new AudioContext(), undefined, undefined, { lite });
       } catch (error) {
         console.warn('音声を開始できませんでした', error);
       }
@@ -952,10 +1024,24 @@ export async function boot({ audio, goHome, fail, controls }) {
   });
 
   function frame(now) {
-    const dt = previousFrame ? Math.min(0.16, (now - previousFrame) / 1000) : 1 / 60;
+    if (document.hidden) {
+      previousFrame = 0;
+      return;
+    }
+    const frameMs = previousFrame ? now - previousFrame : 0;
+    const dt = previousFrame ? Math.min(0.16, frameMs / 1000) : 1 / 60;
     previousFrame = now;
+    const active = mode === 'playing' && race.phase === 'racing' && !ui.credits.open;
+    if (sampleResolution) {
+      const ratio = sampleResolution(active ? frameMs : 0);
+      if (ratio !== renderer.getPixelRatio()) {
+        renderer.setPixelRatio(ratio);
+        renderer.getDrawingBufferSize(pixels);
+      }
+    }
+    stats?.(active ? frameMs : 0);
     if (!['intro','playing','complete','dead','unlocks'].includes(mode)) return;
-    const paused = document.hidden || ui.credits.open;
+    const paused = ui.credits.open;
     if (mode === 'unlocks') {
       if (!paused) {
         ceremonyAge += dt;
@@ -964,6 +1050,7 @@ export async function boot({ audio, goHome, fail, controls }) {
       }
       return;
     }
+    if (mode === 'dead' && !paused) ceremonyAge += dt;
     if (mode === 'complete' && !paused) {
       ceremonyAge += dt;
       if (ceremonyAge > 8.5) { advanceCeremony(); return; }
@@ -997,6 +1084,7 @@ export async function boot({ audio, goHome, fail, controls }) {
       if (player.dead) {
         clearInput();
         setView(false);
+        ceremonyAge = 0;
         setMode('dead');
       } else if (events.complete) {
         clearInput();
@@ -1013,41 +1101,59 @@ export async function boot({ audio, goHome, fail, controls }) {
       if (race.eagle.phase === 'leave') advanceEagle(race.eagle, race, elapsed);
     }
     clock.value += elapsed;
-    showBears(race.bears, clock.value, elapsed, splash);
+    showBears(race.bears, clock.value, elapsed, splash, lite ? player.s : undefined);
     showBirds(race.eagle, clock.value);
     const complete = mode === 'complete';
     celebration.update(race,clock.value,complete);
     if (complete) {
       winners.forEach((fish,i) => spines.get(fish).bend(clock.value*3+i,.024,0,false,
         {beat:clock.value*4, load:.12,roll:0}));
-      celebration.awards(camera,ceremonyAge,winners);
+      celebration.awards(camera,ceremonyAge,winners,winners.indexOf(playerModel.fish),reducedMotion.matches);
     } else {
       updateFish(playerModel, player, elapsed);
       rivals.forEach((rival, i) => updateFish(rival, race.opponents[i], elapsed));
       impacts.update(player, playerModel.fish, elapsed);
       rivals.forEach((rival, i) => impacts.update(race.opponents[i], rival.fish, elapsed));
-      updateCamera(camera, dt);
+      updateCamera(camera, player.foodStop ? 0 : dt);
       updateTags(camera);
+    }
+    pickupFlare.hidden = race.phase !== 'racing' || !(player.foodStop || player.foodBoost);
+    if (!pickupFlare.hidden) {
+      const { tier } = race.bag.at(-1);
+      drawPickup(pickupFlare, camera, player, tint[tier], tier, reducedMotion.matches);
     }
     const currentlyWet = camera.position.y < waterLevel(-camera.position.z) - 0.022;
     submersion = inCut ? 0 : smooth(submersion, currentlyWet ? 1 : 0, 10.5, dt);
     if (!paused) sound?.update(race, camera, submersion, ceremonyAge);
     skySubmerged.value = submersion;
-    updateForest(player.s, submersion);
+    const cinematic = inCut || complete || player.spawn || player.dead;
+    updateForest(player.s, submersion, camera, cinematic);
     updateRedd(race);
     const woods = THREE.MathUtils.smoothstep(player.s, SECOND_FALL - 13, SECOND_FALL + 18);
     const alpine = THREE.MathUtils.smoothstep(player.s, THIRD_FALL + 4, THIRD_FALL + 42);
     scene.fog.color.copy(dryFog).lerp(forestFog, woods).lerp(morning, alpine * 0.68)
       .lerp(wetFog, submersion).lerp(springFog, alpine * submersion);
-    scene.fog.density = THREE.MathUtils.lerp(0.0048 + 0.0135 * woods - 0.007 * alpine, 0.135 - 0.036 * alpine, submersion);
-    water.update(clock.value, elapsed, race, pixels, camera, submersion);
+    const dryDensity = lite ? 0.021 + 0.008 * woods : 0.0048 + 0.0135 * woods - 0.007 * alpine;
+    scene.fog.density = THREE.MathUtils.lerp(dryDensity, 0.135 - 0.036 * alpine, submersion);
+    water.update(clock.value, elapsed, race, pixels, camera, submersion, cinematic);
     if (!lowQuality && moveSun(player.s)) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
   }
 
   function showAwards() {
     const results = finishStandings(race);
+    const place = results.indexOf(player);
+    const title = ui['finish-title'];
+    if (place < 3) {
+      title.textContent = ['優勝','準優勝','3位入賞'][place];
+    } else {
+      const gap = player.finishTime - results[2].finishTime;
+      const target = document.createElement('small');
+      target.textContent = '表彰台まで';
+      title.replaceChildren(target, gap < .01 ? 'あと一歩' : 'あと' + gap.toFixed(2) + '秒');
+    }
     added = bankDishes(race,known);
+    sound?.prepareAlbum(added.length);
     ceremonyAge = 0;
     const list = byId('standings');
     list.replaceChildren();
@@ -1084,13 +1190,14 @@ export async function boot({ audio, goHome, fail, controls }) {
     sound?.updateUnlocks(camera, added.length, ceremonyAge);
   }
   renderer.setAnimationLoop(frame);
+  document.addEventListener('visibilitychange', () => { previousFrame = 0; });
   ui.start.querySelector('span').textContent = 'スタート地点へ';
   ui.start.disabled = false;
   return {
     jump() { if (mode === 'playing') player.jumpBuffer = .12; },
     menu(next) {
       if (next === 'intro') return choose();
-      if (mode === 'unlocks') sound?.reset({ immediate: true });
+      if (mode === 'unlocks' || mode === 'dead') sound?.reset({ immediate: true });
       clearInput();
       ui.mute.hidden = true;
       ui.game.classList.remove('cinematic','boosting');

@@ -1,0 +1,156 @@
+/* Results keep the river visible behind the podium. */
+#game[data-result] {
+  --prize: #ffd470;
+  --ink: #352208;
+}
+#game[data-result="silver"] { --prize:#daeefd; --ink:#122536; }
+#game[data-result="bronze"] { --prize:#ffb581; --ink:#361707; }
+#game[data-result="missed"] { --prize:#ff9374; --ink:#3d100d; }
+#game[data-result] .result-label {
+  color:var(--prize);
+  display:flex;
+  align-items:center;
+  gap:1em;
+}
+#game[data-result] .result-label::before {
+  content:"";
+  width:2.7em;
+  height:2px;
+  background:currentColor;
+}
+#game[data-result] #finish-title {
+  color:var(--prize);
+  font-weight:900;
+  font-size:clamp(2.2rem,5vw,4.8rem);
+  line-height:1.25;
+  letter-spacing:.08em;
+  text-shadow:0 .045em 0 var(--ink),0 0 1.2rem #f5983d45;
+  transform-origin:left center;
+  animation:claim .54s .86s cubic-bezier(.23,.84,.26,1) both;
+}
+#game[data-result] #standings li.mine {
+  color:var(--prize);
+  background:linear-gradient(90deg,var(--ink),#081718ee);
+  box-shadow:inset 3px 0 var(--prize);
+  font-weight:800;
+}
+#game[data-result] #continue { color:var(--ink); background:var(--prize); }
+#game[data-result] #continue:focus:not(:focus-visible) {outline:none;}
+#game[data-result] #standings li {animation:place-row .3s ease-out both;}
+#game[data-result] #standings li:nth-child(2) {animation-delay:.11s;}
+#game[data-result] #standings li:nth-child(3) {animation-delay:.22s;}
+#game[data-result] #standings li:nth-child(4) {animation-delay:.33s;}
+#game[data-result] #standings li:nth-child(5) {animation-delay:.44s;}
+#game[data-result] .screen-shade::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  opacity:0;
+  background:radial-gradient(ellipse at 68% 43%,#fffacd77,transparent 55%);
+  animation:sunlit 8.5s linear both;
+}
+@keyframes sunlit {
+  0%,11%,23%,49%,58%,68%,79%,100% {opacity:0;}
+  14.12%,51.76%,70.59% {opacity:1;}
+}
+@keyframes claim {
+  from { opacity:0; transform:translateY(.26em) scale(1.42); }
+  62% { opacity:1; transform:translateY(0) scale(.94); }
+  to { opacity:1; transform:scale(1); }
+}
+@keyframes place-row { from {opacity:0;translate:-1.2em 0;} }
+
+/* Two close pulses in the corners. The center and the standings stay clear. */
+#game[data-result="missed"] #river {filter:saturate(.43) brightness(.71) contrast(1.08);}
+#game[data-result="missed"] .screen-shade::after {
+  background:radial-gradient(ellipse at 60% 43%,transparent 42%,#7c121488 80%,#ad2017e6);
+  animation:pressure 1.5s 4 linear both, last-beat 1.75s 6.75s forwards;
+}
+#game[data-result="missed"] #finish-title {
+  font-size:clamp(1.6rem,3.7vw,3.65rem);
+  letter-spacing:0;
+  font-variant-numeric:tabular-nums;
+  animation-delay:.8s;
+}
+#finish-title small {
+  display:block;
+  font:700 .88rem/1.25 sans-serif;
+  color:#ffe5d9;
+  letter-spacing:.15em;
+}
+@keyframes pressure {
+  0%,42% {opacity:.84;}
+  11%,54% {opacity:.48;}
+  20%,64% {opacity:.62;}
+  37%,85%,100% {opacity:.22;}
+}
+@keyframes last-beat {from {opacity:.97;} to {opacity:.33;}}
+
+/* The chase goes cold before the bell strikes at 0.765 s. */
+#game[data-mode="dead"] #river {
+  animation:sink 5.8s ease-out both;
+  filter:grayscale(.92) brightness(.35) contrast(1.16);
+}
+#game[data-mode="dead"] .screen-shade {
+  background:radial-gradient(ellipse at center,transparent 8%,#06060a6e 48%,#030307f5 90%);
+}
+#death {
+  animation:darken .75s ease-out both;
+  background:radial-gradient(ellipse at 50% 58%,transparent 15%,#08040866 80%);
+}
+#death h2 {
+  position:relative;
+  padding:.59em 0 .59em .15em;
+  font-weight:400;
+  letter-spacing:.15em;
+  color:#d85742;
+  text-shadow:0 2px 4px #100508,0 0 .24em #9b181293;
+  background:linear-gradient(transparent,#050406c7 35%,#080307bc 65%,transparent);
+  animation:toll 4.7s .765s cubic-bezier(.16,.72,.22,1) both;
+}
+#death h2::before,#death h2::after {
+  content:"";
+  position:absolute;
+  width:74%;
+  left:13%;
+  height:1px;
+  top:19%;
+  background:linear-gradient(90deg,transparent,#bd5137b8,transparent);
+  animation:fracture 2s .765s both;
+}
+#death h2::after {top:81%;}
+#death .death-actions {animation:darken .8s 1.67s both;}
+#death .death-actions:focus-within {animation:none;}
+@keyframes sink {
+  0% {filter:none;}
+  14% {filter:grayscale(.73) brightness(.69) contrast(1.15);}
+  100% {filter:grayscale(.92) brightness(.35) contrast(1.16);}
+}
+@keyframes toll {
+  0% {opacity:0;transform:scale(1.13);filter:blur(5px);}
+  9% {opacity:1;transform:scale(.99);filter:blur(0);color:#ff795b;}
+  100% {opacity:1;transform:scale(1.035);color:#cc4435;}
+}
+@keyframes fracture {from {transform:scaleX(0);} to {transform:scaleX(1);}}
+@media (max-aspect-ratio:1/1) {
+  #game[data-result] .result-label {justify-content:center;}
+  #game[data-result] .result-label::before {display:none;}
+  #game[data-result] #finish-title {transform-origin:center;}
+  #game[data-result]:not([data-result="missed"]) .screen-shade::after {
+    background:radial-gradient(ellipse at 50% 29%,#fffacd77,transparent 46%);
+  }
+}
+@media (max-height:470px) and (min-aspect-ratio:1/1) {
+  #game[data-result] #finish {width:40vw;}
+  #game[data-result] #finish-title {font-size:clamp(1.2rem,6vh,1.9rem);}
+  #game[data-result] #standings li {padding:.23rem .45rem;}
+  #game[data-result] #standings {margin:0 0 .56rem;}
+  #game[data-result] #result-time {font-size:.94rem;margin:.16rem 0 .36rem;}
+  #game[data-result] #continue {padding:.45rem 1rem;}
+}
+@media (prefers-reduced-motion:reduce) {
+  #game[data-result] #finish-title, #game[data-result] #standings li,
+  #game[data-result] .screen-shade, #game[data-result] .screen-shade::after,
+  #game[data-mode="dead"] #river, #death, #death h2, #death h2::before,
+  #death h2::after, #death .death-actions {animation:none;}
+}
