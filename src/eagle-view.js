@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CROW_COUNT, DIVE } from './eagle.js';
+import { CROW_COUNT, DIVE, wingPhase } from './eagle.js';
 
 // Both GLBs have an outstretched pose, with the raven's shoulders higher.
 // Reuse the feather texture and rig, but keep the eagle material untouched.
@@ -92,7 +92,7 @@ function createEagleView(scene, model, raven = false, index = 0) {
         ? 1 - smoothstep(age, 0, 0.48)
         : 1;
     const power = swoop ? (raven ? 0.46 : 0.09) + 0.28 * extend : 0.72;
-    const beat = time * (raven ? 25.2 + index * 0.63 : hawk ? 18.4 : 13.1) + index * 2.3;
+    const beat = wingPhase(flight.kind, index, time);
     const lift = smoothstep(y - flight.base, 0.12, 1.1);
     const peck = raven ? 1.14 * (1 - smoothstep(y - flight.base, 0, 0.52)) : 0;
     const pitch = swoop ? 0.35 * (1 - extend) + peck : -0.115 * lift + peck;

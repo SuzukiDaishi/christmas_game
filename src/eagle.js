@@ -14,6 +14,13 @@ const { clamp, lerp, smoothstep } = MathUtils;
 // Give the two fords at 99 and 260 m room for a warning, chase and recovery.
 // Offsets are measured from the first lip, not the start of the race.
 export const CROW_COUNT = 4;
+
+// Shared by the wing rig and the sound of each downstroke.
+export function wingPhase(kind, index, time) {
+  const speed = kind === 'crow' ? 25.2 + index * 0.63 : kind === 'hawk' ? 18.4 : 13.1;
+  return time * speed + index * 2.3;
+}
+
 export function ruralFlights(random = Math.random) {
   return flights(FALL, [15, 47, 130, 165, 201, 289, 322, 356], LOCK, random);
 }

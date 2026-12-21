@@ -1,5 +1,5 @@
 import { MathUtils } from 'three';
-import { createCalls, playCall } from './calls.js';
+import { birdEffects, createCalls, playCall, playWingbeats } from './calls.js';
 import { MAX_PICKUPS, plateTime, revealDuration } from './collection.js';
 import { positionInRace } from './race.js';
 import { SpatialMixer } from './spatial-audio.js';
@@ -7,7 +7,8 @@ import { CASCADES, FALLS, FALL_HALF_WIDTH, SECOND_FALL, THIRD_FALL, raceTimeScal
 
 const effects = [
   'river-left', 'river-right', 'bubbles', 'wake', 'cascade',
-  'splash-a', 'splash-b', 'splash-c', 'bear', 'crow-a', 'crow-b', 'crow-c',
+  'splash-a', 'splash-b', 'splash-c', 'bear',
+  ...birdEffects,
 ];
 
 // The MP3 wraps 125 ms of the opposite end onto each side of the 44-bar
@@ -84,6 +85,7 @@ export class RiverAudio {
     this.loops.clear();
     this.bears.clear();
     this.bird = null;
+    this.birdTime = 0;
     this.death = null;
     this.piano = null;
     this.awards = null;
@@ -185,11 +187,16 @@ export class RiverAudio {
     }
   }
 
-  predators(race) {
+  predators(race, camera, time) {
     const bird = race.eagle;
-    if (bird?.phase === 'dive' && this.bird !== bird) {
+    if (bird && bird.phase !== 'waiting' && bird.phase !== 'away') {
+      if (this.bird !== bird) {
+        if (bird.phase === 'dive') playCall(this.mixer, this.clips, bird);
+      } else if (race.phase === 'racing' && distanceTo(bird, camera) < 20) {
+        playWingbeats(this.mixer, this.clips, bird, this.birdTime, time);
+      }
       this.bird = bird;
-      playCall(this.mixer, this.clips, bird);
+      this.birdTime = time;
     }
     for (const bear of race.bears) {
       if ((bear.phase === 'chase' || bear.phase === 'swipe') && !this.bears.has(bear)) {
@@ -254,7 +261,7 @@ export class RiverAudio {
     this.mixer.update(camera, 0, this.muted ? 0 : 1);
   }
 
-  update(race, camera, wet, ceremonyAge = 0) {
+  update(race, camera, wet, ceremonyAge = 0, animationTime = this.context.currentTime) {
     if (this.paused) return;
     if (this.deferMusic && race.player.s >= SECOND_FALL) {
       this.finishReady ??= loadSounds(this.context, this.clips, finishFiles, 1);
@@ -262,7 +269,7 @@ export class RiverAudio {
     // Start the glide before adding the takeoff or landing splash.
     this.mixer.setTimeScale(raceTimeScale(race.player));
     this.water(race, camera, wet);
-    this.predators(race);
+    this.predators(race, camera, animationTime);
     this.playSplashes(camera);
     if (race.bag?.length > this.pickupCount) {
       this.pickupCount = race.bag.length;

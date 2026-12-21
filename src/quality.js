@@ -5,6 +5,13 @@ export function resolveQuality(value, coarse) {
   return coarse ? 'mobile' : 'high';
 }
 
+// CSS covers the window at native size. Only WebGL and its framebuffer
+// textures share the pixel budget, including when the CSS viewport is 4K.
+export function drawingRatio(width, height, deviceRatio, qualityLimit) {
+  const budget = Math.sqrt((1920 * 1080) / (width * height));
+  return Math.min(deviceRatio, qualityLimit, budget);
+}
+
 // Missing hints are normal on iOS. Never classify a device as slow solely
 // because of its screen size or a missing memory / CPU estimate.
 export function displayProfile({ requested, coarse, handheld, memory, cores, saveData, recent = false }) {

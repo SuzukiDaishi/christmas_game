@@ -1,5 +1,6 @@
-// Generate short voiced calls once, after the first user gesture. A rough,
-// low croak for the flock and a high, falling whistle for a solitary raptor.
+import { wingPhase } from './eagle.js';
+
+// Keep the warning audible even if a recording is still loading or unavailable.
 function voice(context, crow) {
   const duration = crow ? 0.42 : 0.94;
   const rate = context.sampleRate;
@@ -43,21 +44,63 @@ export function createCalls(context) {
   return { raptor: voice(context, false), crow: voice(context, true), pickup: droplet(context) };
 }
 
+const caws = ['crow-a', 'crow-b', 'crow-c', 'crow-d'];
+const heavy = ['wing-a', 'wing-b', 'wing-c'];
+const light = ['flutter-a', 'flutter-b', 'flutter-c'];
+export const birdEffects = ['eagle', 'hawk', ...caws, ...heavy, ...light];
+
 // Give warning calls a longer audible range than local splashes. The
 // delayed calls follow each wingman's actual flight even after scheduling.
 export function playCall(mix, clips, bird) {
   const range = { ref: 16, range: 70 };
   if (bird.kind !== 'crow') {
-    mix.play(clips.raptor, bird, { ...range, level: 0.34, rate: bird.kind === 'hawk' ? 1.08 : 0.86 });
+    const take = clips[bird.kind];
+    if (take) mix.play(take, bird, { ...range, level: 0.72 });
+    else mix.play(clips.raptor, bird, { ...range, level: 0.34, rate: bird.kind === 'hawk' ? 1.08 : 0.86 });
     return;
   }
   [bird, ...bird.wingmen].forEach((actor, i) => {
-    const take = clips[['crow-a', 'crow-b', 'crow-c', 'crow-a'][i]];
+    const take = clips[caws[i]];
     mix.play(take ?? clips.crow, actor, {
       ...range,
-      level: take ? 1.45 : 0.34,
-      rate: [1, 0.9, 1.1, 0.83][i],
-      delay: [0, 0.14, 0.45, 0.64][i],
+      level: take ? 0.68 : 0.34,
+      rate: [0.88, 0.96, 0.88, 0.93][i],
+      delay: [0, 0.54, 0.83, 1.16][i],
     });
   });
+}
+
+// Start at the top of the wing arc. Each recording builds to its strongest
+// sound as the wing sweeps down. Skip missed beats on a slow frame.
+function stroke(kind, index, time) {
+  return Math.floor((wingPhase(kind, index, time) - Math.PI / 2) / (2 * Math.PI));
+}
+
+const wingMix = {
+  eagle: { level: .63, rate: .84 },
+  hawk: { level: .53, rate: 1 },
+  crow: { level: .39, rate: 1 },
+};
+
+export function playWingbeats(mix, clips, bird, previous, time) {
+  const flock = bird.kind === 'crow';
+  const count = flock ? bird.wingmen.length + 1 : 1;
+  const takes = flock ? light : heavy;
+  const mixSettings = wingMix[bird.kind];
+  // A diving raptor holds its wings out until it brakes above the water.
+  let effort = 1;
+  if (bird.phase === 'dive') effort = flock ? .72 : .14;
+  if (bird.phase === 'locked') effort = flock ? .72 : .53;
+  for (let i = 0; i < count; i++) {
+    const beat = stroke(bird.kind, i, time);
+    if (beat <= stroke(bird.kind, i, previous)) continue;
+    const clip = clips[takes[(beat + i) % takes.length]];
+    if (!clip) continue;
+    const actor = i ? bird.wingmen[i - 1] : bird;
+    mix.play(clip, actor, {
+      ref: 5, range: 17, width: .18,
+      level: (i ? .26 : mixSettings.level) * effort,
+      rate: mixSettings.rate + i * .032,
+    });
+  }
 }

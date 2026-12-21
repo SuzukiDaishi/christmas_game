@@ -131,6 +131,12 @@ test('mobile defers ending music and decodes only the earned album cue', async t
   assert.equal(requests[0], 'lace-game-pulse-clean.mp3');
   assert.ok(requests.includes('fathoms.mp3'));
   assert.ok(requests.includes('splash-a.wav'));
+  for (const name of ['hawk', 'eagle', 'crow-a', 'crow-b', 'crow-c', 'crow-d',
+    'flutter-a', 'flutter-b', 'flutter-c', 'wing-a', 'wing-b', 'wing-c']) {
+    assert.ok(requests.includes(name + '.wav'), name);
+    const wav = readFileSync(new URL(`../public/sfx/${name}.wav`, import.meta.url));
+    assert.equal(wav.readUInt16LE(22), 1, name);
+  }
   assert.ok(!requests.some(file => /headwaters|riverlight|undertow|keepsakes/.test(file)));
   const beforeFinish = requests.length;
   const race = createRace();
@@ -600,6 +606,63 @@ test('only a player waterfall attempt slows effects and restart clears the slowd
   audio.reset();
   audio.update(createRace([], null), camera, 0);
   assert.equal(audio.loops.get('left').source.playbackRate.value, 1);
+});
+
+test('each raptor uses its own warning and beats only when a nearby wing starts down', () => {
+  const camera = new PerspectiveCamera();
+  const clips = { hawk: {}, eagle: {}, raptor: {}, 'wing-a': {}, 'wing-b': {}, 'wing-c': {} };
+  for (const [kind, speed] of [['hawk', 18.4], ['eagle', 13.1]]) {
+    const bird = { kind, phase: 'dive', x: 1, s: 4, y: 2 };
+    const race = createRace([], bird);
+    race.phase = 'racing';
+    const audio = new RiverAudio(fakeContext(), clips);
+    const tick = cycles => audio.update(race, camera, 0, 0, cycles * Math.PI * 2 / speed);
+    tick(0);
+    tick(.24);
+    const [call] = audio.mixer.voices;
+    assert.equal(call.source.buffer, clips[kind]);
+    assert.equal(audio.mixer.voices.size, 1);
+    tick(.26);
+    tick(.26);
+    assert.equal(audio.mixer.voices.size, 2);
+    bird.phase = 'carry';
+    tick(1.26);
+    const [, glide, lift] = audio.mixer.voices;
+    assert.equal(glide.source.buffer, clips['wing-a']);
+    assert.equal(lift.source.buffer, clips['wing-b']);
+    assert.equal(lift.point, bird);
+    assert.ok(lift.level > glide.level);
+    bird.s = 42;
+    tick(2.26);
+    bird.phase = 'away';
+    bird.s = 4;
+    tick(3.26);
+    assert.equal(audio.mixer.voices.size, 3);
+    audio.reset();
+    assert.equal(audio.mixer.voices.size, 0);
+  }
+});
+
+test('four crows call in order and their offset wings use the lighter recordings', () => {
+  const camera = new PerspectiveCamera();
+  const wingmen = [-2, 1, 3].map(x => ({ x, s: 5, y: 2 }));
+  const bird = { kind: 'crow', phase: 'dive', x: 0, s: 4, y: 2, wingmen };
+  const race = createRace([], bird);
+  race.phase = 'racing';
+  const clips = { 'crow-a': {}, 'crow-b': {}, 'crow-c': {}, 'crow-d': {}, 'flutter-a': {} };
+  const audio = new RiverAudio(fakeContext(), clips);
+  audio.update(race, camera, 0, 0, 0);
+  const calls = [...audio.mixer.voices];
+  assert.equal(calls.length, 4);
+  calls.forEach((call, i) => {
+    assert.equal(call.source.buffer, clips['crow-' + 'abcd'[i]]);
+    assert.equal(call.point, [bird, ...wingmen][i]);
+    if (i) assert.ok(call.source.when > calls[i - 1].source.when);
+  });
+  audio.update(race, camera, 0, 0, .07);
+  const flap = [...audio.mixer.voices].at(-1);
+  assert.equal(flap.source.buffer, clips['flutter-a']);
+  assert.equal(flap.point, bird);
 });
 
 test('a moving flock is cued once per bird, turns with the camera, and stops on restart', () => {

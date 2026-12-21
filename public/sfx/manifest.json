@@ -1,5 +1,5 @@
 {
-  "generator": "Lumina SFX 1.5.0",
+  "generator": "Lumina SFX 1.5.0 (river, splashes and bear), edited field recordings and Foley (birds)",
   "source": "https://github.com/LuminaBench/lumina-sfx",
   "sounds": {
     "bubbles-rising-beside-a-submerged-wall-gentle-laps-loop": {
@@ -143,37 +143,6 @@
         }
       ]
     },
-    "raven-caw": {
-      "loopable": false,
-      "level": "balanced",
-      "masterSha256": "9e5a0dca8040807bde5211ccbc23e827bad5c6d538f0757e56b340cc732c6adb",
-      "files": [
-        {
-          "path": "crow-a.wav",
-          "sha256": "e53f185af5eb46f6f781b1b1a56451fb49a0bd84291823b352f69ae32bd3ef0b",
-          "seed": 104729
-        },
-        {
-          "path": "crow-b.wav",
-          "sha256": "d18c3909d4c37851a4e275ac514c34c4c8e5b2f8ec1ebfffb3abe07020c25def",
-          "seed": 112920
-        },
-        {
-          "path": "crow-c.wav",
-          "sha256": "55dc821e208e56f69ae86326786d15373a8c0e4f237b61d91f1d1f241025c067",
-          "seed": 121111
-        }
-      ],
-      "credits": [
-        {
-          "title": "Ravens calling in rural Estonia (Kurgja)",
-          "author": "inspire153",
-          "url": "https://freesound.org/people/inspire153/sounds/849152/",
-          "license": "CC0-1.0",
-          "verifiedOn": "2026-11-21"
-        }
-      ]
-    },
     "rockpool-spill-over-a-low-lip-constant-movement-loop": {
       "loopable": true,
       "level": "balanced",
@@ -243,6 +212,130 @@
           "verifiedOn": "2026-11-21"
         }
       ]
+    },
+    "red-shouldered-hawk": {
+      "loopable": false,
+      "files": [
+        {
+          "path": "hawk.wav",
+          "sha256": "151e4a3b53d08506e5de240695dded93dd6ee59c8e0b8dd6b65437bc31ad156a"
+        }
+      ],
+      "credits": [
+        {
+          "title": "Red-shouldered Hawk.ogg",
+          "author": "G. McGrane",
+          "url": "https://commons.wikimedia.org/wiki/File:Red-shouldered_Hawk.ogg",
+          "license": "Public domain (author dedication)"
+        }
+      ],
+      "edits": "Trimmed, filtered, noise-reduced, faded and level-matched. 44.1 kHz mono. Playback speed 94%."
+    },
+    "bald-eagle": {
+      "loopable": false,
+      "files": [
+        {
+          "path": "eagle.wav",
+          "sha256": "f9e6c2dc279fd4857eba45a403385f3341e69dca0817f07a1cead9e28653fc52"
+        }
+      ],
+      "credits": [
+        {
+          "title": "Bald Eagle Yellowstone National Park.ogg",
+          "author": "National Park Service",
+          "url": "https://commons.wikimedia.org/wiki/File:Bald_Eagle_Yellowstone_National_Park.ogg",
+          "license": "Public domain (US federal work)"
+        }
+      ],
+      "edits": "Trimmed, filtered, noise-reduced, faded and level-matched. 44.1 kHz mono."
+    },
+    "crow-call": {
+      "loopable": false,
+      "files": [
+        {
+          "path": "crow-a.wav",
+          "sha256": "75e39c7af16216ce6dc7f25385f52ec1a4dc48c5d84841373963a1486b21bb50"
+        }
+      ],
+      "credits": [
+        {
+          "title": "Crow Caw",
+          "author": "Mish7913 (recordist), qubodup (edit)",
+          "url": "https://freesound.org/people/qubodup/sounds/813115/",
+          "license": "CC0-1.0"
+        }
+      ],
+      "edits": "Source excerpts via Lumina SFX. Trimmed, filtered, faded and level-matched. 44.1 kHz mono."
+    },
+    "crow-replies": {
+      "loopable": false,
+      "files": [
+        {
+          "path": "crow-b.wav",
+          "sha256": "8809dd354677b96a08d60ba6734269bac9cdc2614f286f1e4474c5c989ea03b6"
+        },
+        {
+          "path": "crow-c.wav",
+          "sha256": "ee8e4082b3418a55881c6d7f036ed013dd5c1d3b2d5f1c3e5c96e80d8854db83"
+        },
+        {
+          "path": "crow-d.wav",
+          "sha256": "248056c6750a9f8f15a85c0ff0ec0aba96342b5cc6fad0e9bc5da33802124d03"
+        }
+      ],
+      "credits": [
+        {
+          "title": "Crows fly by",
+          "author": "Cinetony",
+          "url": "https://freesound.org/people/Cinetony/sounds/556790/",
+          "license": "CC0-1.0"
+        }
+      ],
+      "edits": "Source excerpts via Lumina SFX. Trimmed, filtered, faded and level-matched. 44.1 kHz mono."
+    },
+    "wingbeats": {
+      "loopable": false,
+      "files": [
+        {
+          "path": "wing-a.wav",
+          "sha256": "de7b1886f223e6c476c9af38b213931c0bcf0052bbd505fa3b4cbfaf76907d3f"
+        },
+        {
+          "path": "wing-b.wav",
+          "sha256": "88fa2b3eff4a3eecabceac8a1123cdca3281c2951e435506479b5ab160f58643"
+        },
+        {
+          "path": "wing-c.wav",
+          "sha256": "c7024a2807b36777345baae4d65a92db1ee89366957a016e2f5bb509fef74fce"
+        },
+        {
+          "path": "flutter-a.wav",
+          "sha256": "88fec3de09762d44aa332d65644d0ccf1875374e1c14edafb503878b625f8ed1"
+        },
+        {
+          "path": "flutter-b.wav",
+          "sha256": "457fac1a939779a634740da03f45050046d898710c57a35ce94c40fd07164c15"
+        },
+        {
+          "path": "flutter-c.wav",
+          "sha256": "136138223c1f66531873b14702c0cd18e74dc02afded4e9145eabdf0992c910b"
+        }
+      ],
+      "credits": [
+        {
+          "title": "short pigeon wing flap",
+          "author": "zouzmusic",
+          "url": "https://freesound.org/people/zouzmusic/sounds/414671/",
+          "license": "CC0-1.0"
+        },
+        {
+          "title": "Huge wing flaps for bird, dragon, dinosaur.",
+          "author": "2create",
+          "url": "https://freesound.org/people/2create/sounds/670509/",
+          "license": "CC0-1.0"
+        }
+      ],
+      "edits": "Cropped feather and fabric sounds, filtered and layered into six variations. 44.1 kHz mono."
     }
   }
 }

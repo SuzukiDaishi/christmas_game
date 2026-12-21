@@ -294,7 +294,8 @@ export function advancePlayer(player, controls, dt) {
   const backstop = FALLS.findLast((ledge) => player.s >= ledge) ?? START - 2;
   // Integrate only the active fraction of the step. The extra displacement
   // must never qualify as a run-up or change the trajectory over a lip.
-  if (uncontrolled || player.attemptingFall) player.burst = player.foodBoost = 0;
+  // A deliberate reversal cancels the forward impulse as well as the stroke.
+  if (forward < 0 || uncontrolled || player.attemptingFall) player.burst = player.foodBoost = 0;
   // Integrate a kick that peaks on release and tapers back to swimming speed.
   const boostTime = Math.min(dt, player.foodBoost);
   const extraDistance = Math.max(0, BURST_SPEED - player.speed) * Math.min(dt, player.burst)

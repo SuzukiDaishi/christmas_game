@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import './outcomes.css';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { quality, lite, raceSaveState, display, rememberInterruption } from './app.js';
-import { frameBudget, mobileResolution } from './quality.js';
+import { drawingRatio, frameBudget, mobileResolution } from './quality.js';
+import { swimDirection } from './controls.js';
 import { watchGraphics } from './graphics-recovery.js';
 import { warmPredators } from './warmup.js';
 import { advanceEagle, flightFocus, threatenedByBird } from './eagle.js';
@@ -235,11 +236,8 @@ function readControls() {
   if (player.jumpBuffer <= 0) capturedBreach = false;
   const touchBoost = mobile.matches;
   const remaining = nextFall(player.s) - player.s;
-  // A touch player has no reverse key. Back out of a missed jump far
-  // enough to reach the required speed again, including underwater.
-  if ((touchBoost || pad.connected) && !player.airborne && remaining < 2 &&
-      (player.notice > 0 || player.speed < 0)) backingUp = true;
-  if (remaining >= 11) backingUp = false;
+  const direction = swimDirection(held, touchBoost, pad, player, remaining, backingUp);
+  backingUp = direction.backingUp;
   if (pendingDiveJump && player.dive >= SUBMERGED && !player.airborne) {
     player.jumpBuffer = .16;
     capturedBreach = true;
@@ -247,9 +245,9 @@ function readControls() {
   }
   const manual = Number(active('KeyD','ArrowRight')) - Number(active('KeyA','ArrowLeft'));
   return {
-    forward: backingUp ? -1 : Number(active('KeyW', 'ArrowUp') || touchBoost || pad.forward) - Number(active('KeyS', 'ArrowDown')),
+    forward: direction.forward,
     sideways: manual || pad.x || 0,
-    boost: active('ShiftLeft', 'ShiftRight') || touchBoost || !!pad.forward,
+    boost: direction.forward > 0 && (active('ShiftLeft', 'ShiftRight') || touchBoost || !!pad.forward),
     dive: active('KeyE') || !!pad.dive || pendingDiveJump || (capturedBreach && player.jumpBuffer > 0),
   };
 }
@@ -858,7 +856,6 @@ function createRenderer() {
     antialias: !lowQuality,
     powerPreference: lite ? 'default' : 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, lowQuality ? 1 : 1.35));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.03;
   renderer.shadowMap.enabled = !lowQuality;
@@ -911,8 +908,10 @@ export async function boot({ audio, goHome, controls }) {
   let limitFrames = display.steady;
   const needsLimit = frameBudget();
   let sampleResolution = lite && !limitFrames && devicePixelRatio >= 1.25 ? mobileResolution() : null;
+  let qualityLimit = lowQuality ? 1 : 1.35;
+  let screenRatio = 0;
   const stats = params.get('stats') === '1' ? createFrameStats(
-    () => quality + ' ×' + renderer.getPixelRatio()) : null;
+    () => quality + ' ' + pixels.x + '×' + pixels.y + ' ×' + renderer.getPixelRatio().toFixed(2)) : null;
 
   function resize() {
     if (interrupted || document.hidden) return;
@@ -920,9 +919,14 @@ export async function boot({ audio, goHome, controls }) {
     camera.aspect = w / h;
     camera.fov = camera.aspect < 0.83 ? 64 : 56;
     camera.updateProjectionMatrix();
-    const ratio = renderer.getPixelRatio();
-    if (ui.river.width !== Math.floor(w * ratio) || ui.river.height !== Math.floor(h * ratio))
-      renderer.setSize(w, h, false);
+    screenRatio = window.devicePixelRatio;
+    const ratio = drawingRatio(w, h, screenRatio, qualityLimit);
+    // Set both at once. Updating the ratio on the old viewport first can
+    // allocate a full 4K buffer when moving the window to a smaller monitor.
+    if (renderer.getPixelRatio() !== ratio ||
+        ui.river.width !== Math.floor(w * ratio) || ui.river.height !== Math.floor(h * ratio)) {
+      renderer.setDrawingBufferSize(w, h, ratio);
+    }
     renderer.getDrawingBufferSize(pixels);
   }
 
@@ -1095,7 +1099,7 @@ export async function boot({ audio, goHome, controls }) {
       if (renderer.getContext().isContextLost()) throw new Error('WebGL context still lost');
       sampleResolution = null;
       limitFrames = true;
-      if (renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1);
+      qualityLimit = 1;
       renderer.shadowMap.needsUpdate = !lowQuality;
       suspendGraphics(false);
       resize();
@@ -1119,21 +1123,15 @@ export async function boot({ audio, goHome, controls }) {
     const countdown = mode === 'playing' && !ui.credits.open && race.phase === 'countdown'
       && race.countdown < 2.7 && race.countdown > .35;
     const sampleMs = countdown || active ? frameMs : 0;
+    const previousLimit = qualityLimit;
     if (lite && !limitFrames && needsLimit(sampleMs)) {
       limitFrames = true;
       sampleResolution = null;
-      if (renderer.getPixelRatio() > 1) {
-        renderer.setPixelRatio(1);
-        renderer.getDrawingBufferSize(pixels);
-      }
+      qualityLimit = 1;
+    } else if (sampleResolution) {
+      qualityLimit = sampleResolution(sampleMs, countdown);
     }
-    if (sampleResolution) {
-      const ratio = sampleResolution(sampleMs, countdown);
-      if (ratio !== renderer.getPixelRatio()) {
-        renderer.setPixelRatio(ratio);
-        renderer.getDrawingBufferSize(pixels);
-      }
-    }
+    if (qualityLimit !== previousLimit || screenRatio !== window.devicePixelRatio) resize();
     stats?.(active ? frameMs : 0);
     const paused = ui.credits.open;
     if (mode === 'dinner') {
@@ -1232,7 +1230,7 @@ export async function boot({ audio, goHome, controls }) {
     }
     const currentlyWet = camera.position.y < waterLevel(-camera.position.z) - 0.022;
     submersion = inCut ? 0 : smooth(submersion, currentlyWet ? 1 : 0, 10.5, dt);
-    if (!paused) sound?.update(race, camera, submersion, ceremonyAge);
+    if (!paused) sound?.update(race, camera, submersion, ceremonyAge, clock.value);
     skySubmerged.value = submersion;
     const cinematic = inCut || complete || player.spawn || player.dead;
     updateForest(player.s, submersion, camera, cinematic);
