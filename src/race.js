@@ -7,8 +7,10 @@ import {
   advancePlayer,
   canClearFall,
   nextFall,
+  takeoffZone,
   ruralBlend,
   FALL,
+  FALLS,
   FINISH,
   REDD_DEPTH,
   REDD_SPACING,
@@ -25,10 +27,10 @@ import {
 // Speeds are through the water, before the downstream current. The quicker
 // starters tire earlier. No computer swimmer teleports to match the player.
 const field = [
-  { lane: -2, launch: 8.37, pace: 8.0, ruralPace: 8.26, forestPace: 8.01, kick: 8.55, jump: 4.3 },
-  { lane: -1, launch: 8.49, pace: 8.17, ruralPace: 8.15, forestPace: 8.1, kick: 8.33, jump: 5.2 },
-  { lane: 1, launch: 8.14, pace: 7.95, ruralPace: 8.05, forestPace: 8.21, kick: 8.52, jump: 3.5 },
-  { lane: 2, launch: 7.93, pace: 7.96, ruralPace: 8.12, forestPace: 8.13, kick: 8.46, jump: 4.8 },
+  { lane: -2, launch: 8.37, pace: 8.0, ruralPace: 8.26, forestPace: 8.01, kick: 8.55, jump: 4.3, earlyChance: .12 },
+  { lane: -1, launch: 8.49, pace: 8.17, ruralPace: 8.15, forestPace: 8.1, kick: 8.33, jump: 5.2, earlyChance: .30 },
+  { lane: 1, launch: 8.14, pace: 7.95, ruralPace: 8.05, forestPace: 8.21, kick: 8.52, jump: 3.5, earlyChance: .22 },
+  { lane: 2, launch: 7.93, pace: 7.96, ruralPace: 8.12, forestPace: 8.13, kick: 8.46, jump: 4.8, earlyChance: .36 },
 ];
 export const CPU_COUNT = field.length;
 const spacing = 1.14;
@@ -45,12 +47,16 @@ export function chooseOpponentModels({ autumn, silver, fillet }, selected, rando
   return lineup;
 }
 
-export function createRace(bears = createBears(), eagle = createEagle(), flights = eagle ? [...ruralFlights(), ...forestFlights()] : []) {
+export function createRace(bears = createBears(), eagle = createEagle(),
+  flights = eagle ? [...ruralFlights(), ...forestFlights()] : [], random = Math.random) {
   const player = makePlayer();
   const opponents = field.map((plan, index) => ({
     ...makePlayer(),
     index,
     plan,
+    // Roll before the race so frame rate and the player's rank never affect the odds.
+    earlyJumps: FALLS.filter(() => random() < plan.earlyChance),
+    backingUp: false,
     x: player.x + plan.lane * spacing,
   }));
   return {
@@ -123,7 +129,18 @@ function steer(cpu, race) {
   const dodge =
     (lane !== -1 || cpu.s > FALL) &&
     race.bears.some((bear) => bear.phase === 'swipe' && bear.target === cpu && bear.age >= 0.14);
-  if (!cpu.airborne && (dodge || (distance <= jump && canClearFall(lip, cpu.s, cpu.speed)))) cpu.jumpBuffer = 0.12;
+  if (!cpu.airborne) {
+    // A blocked swimmer must rebuild momentum. Stay inside the protected run-up.
+    if (distance < 2) cpu.backingUp = true;
+    if (distance >= 10) cpu.backingUp = false;
+    if (!cpu.backingUp) {
+      const zone = takeoffZone(lip);
+      const early = zone && distance > zone.far && distance <= zone.far + .65
+        && cpu.speed >= zone.speed && cpu.earlyJumps.includes(lip);
+      if (early) cpu.earlyJumps.length = 0; // One misjudgement per swimmer per race.
+      if (early || dodge || (distance <= jump && canClearFall(lip, cpu.s, cpu.speed))) cpu.jumpBuffer = 0.12;
+    }
+  }
   // Only one rival ever converts an evasive dive into a burst, at most once.
   const dive = evadeBird(cpu, race.eagle);
   const allowBurst = lane === 1 && !cpu.usedBurst && !dive && cpu.dive > SUBMERGED + .04
@@ -133,7 +150,7 @@ function steer(cpu, race) {
     cpu.jumpBuffer = .12;
   }
   return {
-    forward: 1,
+    forward: cpu.backingUp ? -1 : 1,
     stroke,
     dive, allowBurst,
     sideways: MathUtils.clamp((target - cpu.x) * 0.75, -0.8, 0.8),

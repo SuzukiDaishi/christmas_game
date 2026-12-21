@@ -56,7 +56,7 @@ for (const fps of [15, 60, 120]) {
   test('timed dives and leaps can win the full course with every wave at ' + fps + ' fps', () => {
     const race = createRace(undefined, createEagle(targetPlayer), [
       ...ruralFlights(targetPlayer), ...forestFlights(targetPlayer),
-    ]);
+    ], () => .99);
     const p = race.player;
     const seen = new Set();
     for (let i = 0; i < fps * 150 && race.phase !== 'finished' && !p.dead; i++) {

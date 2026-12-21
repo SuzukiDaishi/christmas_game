@@ -17,7 +17,7 @@ import {
   formatTime,
 } from '../src/race.js';
 import { createEagle, ruralFlights } from '../src/eagle.js';
-import { START, FALL, FALLS, SECOND_FALL, THIRD_FALL, FINISH, nextFall, waterLevel, riverCenter, riverbed } from '../src/route.js';
+import { START, FALL, FALLS, SECOND_FALL, THIRD_FALL, FINISH, RUN_UP, nextFall, waterLevel, riverCenter, riverbed } from '../src/route.js';
 
 const idle = { forward: 0, sideways: 0, boost: false };
 const sprint = { ...idle, forward: 1, boost: true };
@@ -87,8 +87,8 @@ test('five swimmers line up with the player in the middle until the countdown en
   assert.ok(race.racers.every((f) => f.s > START));
 });
 
-test('without predators all four CPUs can jump and finish without waiting for the player', () => {
-  const race = createRace([], null);
+test('on a clean run all four CPUs jump once per fall and finish without waiting for the player', () => {
+  const race = createRace([], null, [], () => .99);
   advanceRace(race, sprint, 3);
   const splashes = [];
   for (let i = 0; i < 1700; i++) advanceRace(race, idle, 0.1, (...args) => splashes.push(args));
@@ -98,6 +98,42 @@ test('without predators all four CPUs can jump and finish without waiting for th
   assert.equal(positionInRace(race), 5);
   assert.equal(race.phase, 'racing');
 });
+
+test('rivals differ in jump timing and make at most one early jump in a race', () => {
+  const race = createRace([], null, [], () => .25);
+  advanceRace(race, sprint, 3);
+  const jumps = race.opponents.map(() => 0);
+  for (let i = 0; i < 1500; i++) {
+    const airborne = race.opponents.map(cpu => cpu.airborne);
+    advanceRace(race, idle, .1);
+    for (const cpu of race.opponents) {
+      if (cpu.airborne && !airborne[cpu.index]) jumps[cpu.index]++;
+    }
+  }
+  assert.deepEqual(jumps, [3, 4, 3, 4]);
+  assert.ok(race.opponents.every(cpu => cpu.finishTime > 0));
+});
+
+for (const lip of FALLS) {
+  test('a mistimed jump at ' + lip + ' m leads to a fresh run-up and a successful retry', () => {
+    const race = createRace([], null, [], () => 0);
+    advanceRace(race, sprint, 3);
+    const s = lip - 13;
+    const cpu = race.opponents[0];
+    Object.assign(cpu, { s, speed: 7, x: riverCenter(s), y: waterLevel(s) - .1 });
+    const attempts = [];
+    let retreat = 0;
+    for (let i = 0; i < 15 * 10; i++) {
+      const airborne = cpu.airborne;
+      advanceRace(race, idle, 1 / 15);
+      if (!airborne && cpu.airborne) attempts.push(cpu.jumpingAtLip);
+      if (cpu.speed < 0) retreat = Math.max(retreat, lip - cpu.s);
+    }
+    assert.deepEqual(attempts, [false, true]);
+    assert.ok(retreat >= 10 && retreat < RUN_UP);
+    assert.ok(cpu.s > lip && !cpu.airborne);
+  });
+}
 
 test('slow motion follows only the player, slowing the race clock and all opponents equally', () => {
   const race = createRace();
@@ -208,6 +244,7 @@ for (const fps of [15, 60, 120]) {
       undefined,
       createEagle(() => 0.1),
       ruralFlights(() => 0.1),
+      () => .99,
     );
     let trailed = false;
     for (let i = 0; i < fps * 150 && race.phase !== 'finished'; i++) {
@@ -226,7 +263,7 @@ for (const fps of [15, 60, 120]) {
 }
 
 test('the first landing keeps the race running, with the same field and clock', () => {
-  const race = createRace([], null);
+  const race = createRace([], null, [], () => .99);
   const p = race.player;
   const field = race.opponents;
   advanceRace(race, sprint, 3);
