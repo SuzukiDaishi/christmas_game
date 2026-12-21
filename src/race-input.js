@@ -69,6 +69,7 @@ export function createRaceInput(ui, { getMode, getPlayer, mobile }) {
 
   function handleKey(event, restart) {
     if (ui.credits.open || !gameKeys.has(event.code) || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.code === 'KeyR' && event.shiftKey) return;
     if (!ui['grid-loading'].hidden) {
       event.preventDefault();
       if (movement.has(event.code) && ui.recovering.hidden) held.add(event.code);
