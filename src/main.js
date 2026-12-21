@@ -3,6 +3,8 @@ import './outcomes.css';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { quality, lite, raceSaveState } from './app.js';
 import { mobileResolution } from './quality.js';
+import { watchGraphics } from './graphics-recovery.js';
+import { canvasRiver } from './canvas-river.js';
 import { advanceEagle, flightFocus, threatenedByBird } from './eagle.js';
 import { createBirdViews } from './eagle-view.js';
 import { RiverAudio } from './river-audio.js';
@@ -252,7 +254,7 @@ function readControls() {
 function handleRaceKey(event, restart) {
   if (ui.credits.open || !gameKeys.has(event.code) || event.ctrlKey || event.altKey || event.metaKey) return;
   if (mode !== 'playing' && !((mode === 'complete' || mode === 'dead') && event.code === 'KeyR')) return;
-  if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
+  if (ui.game.inert || (event.code === 'Space' && event.target instanceof HTMLButtonElement)) return;
   event.preventDefault();
   if (movement.has(event.code)) {
     // Once steering resumes, Space should jump even after clicking restart.
@@ -817,7 +819,7 @@ function updateCamera(camera, dt) {
 }
 
 // Opt-in on-device diagnostics. Use wall time before the simulation caps it.
-function createFrameStats(renderer) {
+function createFrameStats(display) {
   const output = document.createElement('div');
   output.style.cssText = 'position:fixed;top:0;left:0;z-index:99;pointer-events:none;background:#001b;color:white;font:11px monospace';
   document.body.append(output);
@@ -835,7 +837,7 @@ function createFrameStats(renderer) {
     const fps = Math.round(samples.length * 1000 / elapsed);
     samples.sort((a, b) => a - b);
     const p95 = Math.round(samples[Math.ceil(samples.length * 0.95) - 1]);
-    output.textContent = quality + ' ' + fps + ' fps / p95 ' + p95 + ' ms / ×' + renderer.getPixelRatio();
+    output.textContent = display() + ' ' + fps + ' fps / p95 ' + p95 + ' ms';
     elapsed = samples.length = 0;
   };
 }
@@ -845,44 +847,33 @@ function updateFish({ fish, phase }, swimmer, dt) {
   animateSwimmer(fish, spines.get(fish), swimmer, dt, race.time, phase.value, fan);
 }
 
-export async function boot({ audio, goHome, fail, controls }) {
-  controller = controls;
+function createRenderer() {
   const renderer = new THREE.WebGLRenderer({
     canvas: ui.river,
     alpha: true,
     antialias: !lowQuality,
-    powerPreference: 'high-performance',
+    powerPreference: lite ? 'default' : 'high-performance',
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, lowQuality ? 1 : 1.35));
-  const sampleResolution = lite && devicePixelRatio >= 1.25 ? mobileResolution() : null;
-  const stats = params.get('stats') === '1' ? createFrameStats(renderer) : null;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.03;
   renderer.shadowMap.enabled = !lowQuality;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
-  const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(dryFog, 0.0048);
-  scene.background = lite ? scene.fog.color : dryFog;
-  const camera = new THREE.PerspectiveCamera(56, 1, 0.036, lite ? 180 : 730);
-  const resize = () => {
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-    camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
-    camera.fov = camera.aspect < 0.83 ? 64 : 56;
-    camera.updateProjectionMatrix();
-    renderer.getDrawingBufferSize(pixels);
-  };
-  resize();
-  addEventListener('resize', resize);
+  return renderer;
+}
+
+const fishNames = ['秋サケ', '銀毛のサケ', '切り身'];
+async function loadWorld(scene) {
   const { addScenery, addWater, sunDirection, assets } = lite
     ? await import('./mobile-world.js')
     : await import('./desktop-world.js');
   const moveSun = addLights(scene, sunDirection);
   const [{ skySubmerged, updateForest, updateRedd }, autumn, silver, fillet, grizzly, eagle, raven] = await Promise.all([
     addScenery(scene, clock, lowQuality),
-    loadFish(assets.salmon, '秋サケ'),
-    loadFish(assets.silver, '銀毛のサケ'),
-    loadFish(assets.fillet, '切り身', true),
+    loadFish(assets.salmon, fishNames[0]),
+    loadFish(assets.silver, fishNames[1]),
+    loadFish(assets.fillet, fishNames[2], true),
     new GLTFLoader().loadAsync(assets.bear),
     new GLTFLoader().loadAsync(assets.eagle),
     new GLTFLoader().loadAsync(assets.raven),
@@ -892,8 +883,66 @@ export async function boot({ audio, goHome, fail, controls }) {
   const showBirds = createBirdViews(scene, eagle.scene, raven.scene);
   const showBears = createBearView(scene, grizzly.scene, race.bears.length);
   const impacts = createImpacts(scene);
+  return { models: [autumn, silver, fillet], moveSun, skySubmerged, updateForest, updateRedd,
+    water, celebration, showBirds, showBears, impacts };
+}
+
+export async function boot({ audio, goHome, controls }) {
+  controller = controls;
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(dryFog, 0.0048);
+  scene.background = lite ? scene.fog.color : dryFog;
+  const camera = new THREE.PerspectiveCamera(56, 1, 0.036, lite ? 180 : 730);
+  let renderer, world, flat;
+  let interrupted = false;
+  let limitFrames = lite && Math.min(screen.width, screen.height) <= 390;
+  let sampleResolution = lite && !limitFrames && devicePixelRatio >= 1.25 ? mobileResolution() : null;
+  const stats = params.get('stats') === '1' ? createFrameStats(
+    () => flat ? '2D' : quality + ' ×' + renderer.getPixelRatio()) : null;
+
+  function resize() {
+    if (interrupted || document.hidden) return;
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+    camera.aspect = w / h;
+    camera.fov = camera.aspect < 0.83 ? 64 : 56;
+    camera.updateProjectionMatrix();
+    if (flat) return flat.resize();
+    const ratio = renderer.getPixelRatio();
+    if (ui.river.width !== Math.floor(w * ratio) || ui.river.height !== Math.floor(h * ratio))
+      renderer.setSize(w, h, false);
+    renderer.getDrawingBufferSize(pixels);
+  }
+
+  function useCanvas() {
+    flat = canvasRiver(ui.river);
+    sampleResolution = null;
+    limitFrames = true;
+    renderer?.dispose();
+    renderer = world = null;
+    scene.clear();
+    ui.river.width = ui.river.height = 1;
+    ui.river.setAttribute('aria-label', '石狩川をさかのぼる5体のサケの2Dレース');
+    ui['swimmer-tags'].hidden = pickupFlare.hidden = true;
+    ui.game.classList.remove('cinematic');
+  }
+  if (params.get('view') !== '2d') {
+    try {
+      renderer = createRenderer();
+      world = await loadWorld(scene);
+      if (renderer.getContext().isContextLost()) useCanvas();
+    } catch (error) {
+      console.warn('3Dを起動できないため2D表示で続けます', error);
+      useCanvas();
+    }
+  } else useCanvas();
+  resize();
+  addEventListener('resize', resize);
+  const choices = world?.models ?? fishNames.map(name => Object.assign(new THREE.Group(), { name }));
+  choices.forEach((fish, i) => { fish.userData.skin = i; });
+  const [autumn, silver, fillet] = choices;
   const models = { autumn, silver, fillet };
-  const picker = createSelection(renderer, [autumn, silver, fillet], lite);
+  const picker = createSelection(renderer, choices, lite);
+  let skins;
   let playerModel;
   let rivals = [];
   let submersion = 0;
@@ -902,7 +951,7 @@ export async function boot({ audio, goHome, fail, controls }) {
   let added = [];
   let ceremonyAge = 0;
   function syncAudio() {
-    sound?.pause(document.hidden || ui.credits.open || !['playing','dead','complete','unlocks'].includes(mode));
+    sound?.pause(interrupted || document.hidden || ui.credits.open || !['playing','dead','complete','unlocks'].includes(mode));
   }
   document.addEventListener('visibilitychange', syncAudio);
   ui['credits-button'].addEventListener('click', syncAudio);
@@ -921,32 +970,36 @@ export async function boot({ audio, goHome, fail, controls }) {
       toggleMute();
   });
   function splash(x, y, s, scale, count) {
-    water.splash(x, y, s, scale, count);
+    world?.water.splash(x, y, s, scale, count);
     sound?.splash(x, y, s, scale);
   }
 
   function removeRivals() {
-    for (const { fish } of rivals) {
+    const previous = rivals;
+    rivals = [];
+    if (!world) return;
+    for (const { fish } of previous) {
       scene.remove(fish);
       fish.traverse((mesh) => {
         if (mesh.isMesh) for (const material of [mesh.material].flat()) material.dispose();
       });
     }
-    rivals = [];
   }
 
   function restart() {
     sound?.reset();
     ceremonyAge = 0;
-    impacts.reset();
+    world?.impacts.reset();
     playerModel.fish.visible = true;
     removeRivals();
-    rivals = chooseOpponentModels(models, playerModel.fish).map(makeOpponent);
-    scene.add(...rivals.map((rival) => rival.fish));
+    const opponents = chooseOpponentModels(models, playerModel.fish);
+    skins = [...opponents, playerModel.fish].map(fish => fish.userData.skin);
+    rivals = world ? opponents.map(makeOpponent) : opponents.map(fish => ({ fish }));
+    if (world) scene.add(...rivals.map((rival) => rival.fish));
     submersion = 0;
     race = newRace();
     placeDishes(race, dishes, known);
-    celebration.reset(race.pickups);
+    world?.celebration.reset(race.pickups);
     backingUp = false;
     byId('found').hidden = true;
     pickupFlare.hidden = true;
@@ -965,7 +1018,7 @@ export async function boot({ audio, goHome, fail, controls }) {
   }
 
   function choose() {
-    impacts.reset();
+    world?.impacts.reset();
     if (playerModel) playerModel.fish.visible = true;
     clearInput();
     inCut = false;
@@ -984,15 +1037,17 @@ export async function boot({ audio, goHome, fail, controls }) {
     // without usable audio can still run the whole race.
     if (!sound && window.AudioContext) {
       try {
-        sound = new RiverAudio(audio ?? new AudioContext(), undefined, undefined, { lite });
+        sound = new RiverAudio(audio ?? new AudioContext(), undefined, undefined, { lite: lite || !!flat });
       } catch (error) {
         console.warn('音声を開始できませんでした', error);
       }
     }
     const fish = picker.take();
     playerModel = { fish, phase: swimTime };
-    scene.add(fish);
-    renderer.shadowMap.needsUpdate = !lowQuality;
+    if (world) {
+      scene.add(fish);
+      renderer.shadowMap.needsUpdate = !lowQuality;
+    }
     restart();
   }
   ui.restart.addEventListener('click', restart);
@@ -1004,7 +1059,7 @@ export async function boot({ audio, goHome, fail, controls }) {
 
   ui.start.addEventListener('click', startSelected);
   addEventListener('keydown', (event) => {
-    if (mode !== 'intro' || ui.credits.open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (ui.game.inert || mode !== 'intro' || ui.credits.open || event.altKey || event.ctrlKey || event.metaKey) return;
     if (['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) picker.cycle(event.code === 'ArrowLeft' || event.code === 'KeyA' ? -1 : 1);
@@ -1016,19 +1071,44 @@ export async function boot({ audio, goHome, fail, controls }) {
       if (!event.repeat) startSelected();
     }
   });
-  const showError = fail;
-  ui.river.addEventListener('webglcontextlost', (event) => {
-    event.preventDefault();
-    renderer.setAnimationLoop(null);
-    showError(new Error('WebGL context lost'));
+  function suspendGraphics(paused) {
+    interrupted = paused;
+    previousFrame = 0;
+    clearInput();
+    ui.game.inert = paused;
+    byId('recovering').hidden = !paused;
+    syncAudio();
+  }
+  if (renderer) watchGraphics(ui.river, {
+    pause() {
+      suspendGraphics(true);
+    },
+    restore() {
+      if (renderer.getContext().isContextLost()) throw new Error('WebGL context still lost');
+      sampleResolution = null;
+      limitFrames = true;
+      if (renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1);
+      renderer.shadowMap.needsUpdate = !lowQuality;
+      suspendGraphics(false);
+      resize();
+    },
+    fallback() {
+      useCanvas();
+      picker.useCanvas();
+      suspendGraphics(false);
+      resize();
+    },
   });
 
   function frame(now) {
-    if (document.hidden) {
+    // Keep one scheduler across WebGL resets and the Canvas 2D fallback.
+    requestAnimationFrame(frame);
+    if (document.hidden || interrupted) {
       previousFrame = 0;
       return;
     }
     const frameMs = previousFrame ? now - previousFrame : 0;
+    if (limitFrames && previousFrame && frameMs < 1000 / 30 - 2) return;
     const dt = previousFrame ? Math.min(0.16, frameMs / 1000) : 1 / 60;
     previousFrame = now;
     const active = mode === 'playing' && race.phase === 'racing' && !ui.credits.open;
@@ -1058,7 +1138,7 @@ export async function boot({ audio, goHome, fail, controls }) {
     let elapsed = paused ? 0 : dt;
     if (mode === 'intro') {
       swimTime.value += elapsed * 2.45;
-      for (const model of Object.values(models)) {
+      for (const model of world?.models ?? []) {
         const t = swimTime.value;
         spines.get(model).bend(t + 0.24 * Math.sin(t), model.userData.fillet ? 0.005 : 0.044, 0, false,
           { beat: t * 1.9, load: 0.08, roll: 0.062 * Math.sin(0.83 * t) });
@@ -1101,6 +1181,15 @@ export async function boot({ audio, goHome, fail, controls }) {
       if (race.eagle.phase === 'leave') advanceEagle(race.eagle, race, elapsed);
     }
     clock.value += elapsed;
+    if (flat) {
+      if (player.dead) player.deathAge = (player.deathAge ?? 0) + elapsed;
+      camera.position.set(player.x, player.y + 1, -player.s + 1);
+      camera.lookAt(player.x, player.y, -player.s - 2);
+      if (!paused) sound?.update(race, camera, underwaterView ? 1 : 0, ceremonyAge);
+      flat.draw(race, skins, clock.value, underwaterView, tint);
+      return;
+    }
+    const { showBears, showBirds, celebration, impacts, skySubmerged, updateForest, updateRedd, water, moveSun } = world;
     showBears(race.bears, clock.value, elapsed, splash, lite ? player.s : undefined);
     showBirds(race.eagle, clock.value);
     const complete = mode === 'complete';
@@ -1189,8 +1278,11 @@ export async function boot({ audio, goHome, fail, controls }) {
     syncAudio();
     sound?.updateUnlocks(camera, added.length, ceremonyAge);
   }
-  renderer.setAnimationLoop(frame);
-  document.addEventListener('visibilitychange', () => { previousFrame = 0; });
+  requestAnimationFrame(frame);
+  document.addEventListener('visibilitychange', () => {
+    previousFrame = 0;
+    if (!document.hidden) resize();
+  });
   ui.start.querySelector('span').textContent = 'スタート地点へ';
   ui.start.disabled = false;
   return {

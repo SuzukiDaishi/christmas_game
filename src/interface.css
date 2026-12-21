@@ -4,7 +4,14 @@ html[data-quality=mobile] :is(.glass, #lobby #items, .album-head, #unlocks) { ba
 button { touch-action:manipulation; }
 button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline-offset:4px; }
 #game:is([data-mode=album],[data-mode=loading],[data-mode=unlocks],[data-mode=error],[data-mode=complete]) .hud {display:none;}
-#game:is([data-mode=home],[data-mode=title],[data-mode=loading],[data-mode=album]) #river { visibility:hidden; }
+#game:is([data-mode=home],[data-mode=title],[data-mode=loading],[data-mode=album]) :is(#river,#river-2d) { visibility:hidden; }
+#river-2d {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+#game:has(#river-2d) #river {opacity:0;}
+#recovering {position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:2rem;background:#062129ed;text-align:center;}
+#game[data-mode=intro] #river-2d {visibility:hidden;}
+#game[data-mode=intro]:has(#river-2d) {background:linear-gradient(#236173,#062129);}
+#rotate {position:relative;}
+#rotate canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
 #lobby {
   position:absolute; inset:0; overflow:hidden; background:
   linear-gradient(90deg,#03171bbf,transparent 62%),linear-gradient(0deg,#021d23b3,transparent 36%),url('./ishikari.png') 62% center/cover;

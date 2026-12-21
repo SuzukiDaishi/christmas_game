@@ -87,6 +87,18 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || request.headers.has('Range')) return;
   const url = new URL(request.url);
   if (request.mode === 'navigate') url.search = '';
+  if (url.href === base + 'play.html') {
+    // Network-first entry for clients updating from a cached release. Reuse
+    // the installed index offline without caching a second copy of the shell.
+    event.respondWith((async () => {
+      try {
+        const fresh = await fetch(request.url, { cache: 'no-cache' });
+        if (fresh.ok) return fresh;
+      } catch { /* offline */ }
+      return load(assets.get(base + 'index.html'), false);
+    })());
+    return;
+  }
   const asset = assets.get(url.href === base ? base + 'index.html' : url.href);
   if (!asset) return;
   event.respondWith(load(asset, false).catch(() => fetch(request)));

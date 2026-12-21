@@ -14,7 +14,7 @@ export default defineConfig({
       server.middlewares.use((req, res, next) => {
         if (req.method !== 'GET') return next();
         const path = req.url.split('?')[0];
-        if (!/^\/docs\/(?:index\.html|sw\.js|assets\/[\w-]+\.(?:css|js))?$/.test(path)) return next();
+        if (!/^\/docs\/(?:(?:index|play)\.html|sw\.js|assets\/[\w-]+\.(?:css|js))?$/.test(path)) return next();
         const name = path === '/docs/' ? 'index.html' : path.slice(6);
         readFile(resolve('docs', name)).then(data => {
           res.setHeader('Content-Type', types[name.split('.').pop()] + '; charset=utf-8');

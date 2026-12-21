@@ -104,6 +104,19 @@ const variants = [
   ['assets/lite-bear.glb', 'small', 10, 'mobile'],
 ];
 
+test('the release link loads fresh HTML online and the installed game offline', async () => {
+  let connected = true;
+  const sw = createWorker(new Map(), async url => {
+    if (!connected) throw new Error('offline');
+    return new Response(url);
+  });
+  await sw.install();
+  const url = 'play.html?quality=mobile&view=2d';
+  assert.equal(await (await sw.get(url)).text(), base + url);
+  connected = false;
+  assert.equal(await (await sw.get(url)).text(), base + 'index.html');
+});
+
 test('mobile saves only its own world, reports its own size and upgrades offline', async () => {
   const store = new Map(), requests = [];
   let online = true;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawCard } from './canvas-river.js';
 
 // The same model moves between the preview turntable and the river.
 export function createSelection(renderer, models, lite = false) {
@@ -22,6 +23,7 @@ export function createSelection(renderer, models, lite = false) {
     time = 0;
   let drag = null;
   let heightLimit = 0;
+  let preview;
   function mount(fish) {
     fish.position.set(0, 0, 0);
     // Unroll the fillet to show its cross-section with the skin along the top.
@@ -39,22 +41,29 @@ export function createSelection(renderer, models, lite = false) {
     button.querySelector('small').textContent = String(i + 1).padStart(2, '0');
     button.querySelector('strong').textContent = fish.name;
     const thumb = button.querySelector('canvas');
-    mount(fish);
-    pivot.rotation.set(fish.userData.fillet ? .24 : .06, -Math.PI / 2, 0);
-    renderer.render(scene, camera);
-    thumb.getContext('2d').drawImage(renderer.domElement, 0, 0, thumb.width, thumb.height);
-    pivot.remove(fish);
+    if (renderer) {
+      mount(fish);
+      pivot.rotation.set(fish.userData.fillet ? .24 : .06, -Math.PI / 2, 0);
+      renderer.render(scene, camera);
+      thumb.getContext('2d').drawImage(renderer.domElement, 0, 0, thumb.width, thumb.height);
+      pivot.remove(fish);
+    }
     lineup.append(button);
     button.addEventListener('click', () => select(i));
     return button;
   });
 
-  const backdrop = lite ? null : underwaterBackdrop();
+  const backdrop = lite || !renderer ? null : underwaterBackdrop();
   if (backdrop) scene.add(backdrop);
   else scene.background = new THREE.Color(0x174a57);
   function layout() {
     const rect = stage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    if (preview) {
+      preview.width = Math.round(rect.width);
+      preview.height = Math.round(rect.height);
+      return;
+    }
     // Fit the model to the space between the heading and the controls.
     const pixelsPerUnit = Math.min(rect.width * 0.9, rect.height * 2.45) / 1.28;
     heightLimit = .93 * rect.height / (pixelsPerUnit * 1.28);
@@ -67,11 +76,21 @@ export function createSelection(renderer, models, lite = false) {
   }
   new ResizeObserver(layout).observe(stage);
 
+  function useCanvas() {
+    if (preview) return;
+    renderer = null;
+    preview = document.createElement('canvas');
+    stage.append(preview);
+    cards.forEach((card, i) => drawCard(card.querySelector('canvas'), i));
+    layout();
+  }
+  if (!renderer) useCanvas();
+
   function select(next) {
     pivot.clear();
     index = (next + models.length) % models.length;
     const fish = models[index];
-    mount(fish);
+    if (!preview) mount(fish);
     yaw = tilt = 0;
     transition = reducedMotion.matches ? 0 : 1;
     drag = null;
@@ -97,6 +116,7 @@ export function createSelection(renderer, models, lite = false) {
   });
 
   return {
+    useCanvas,
     open() {
       select(index);
       layout();
@@ -112,6 +132,10 @@ export function createSelection(renderer, models, lite = false) {
     },
     render(dt) {
       if (!reducedMotion.matches) time += dt;
+      if (preview) {
+        drawCard(preview, index, yaw, time);
+        return;
+      }
       if (backdrop) backdrop.material.uniforms.time.value = time;
       transition *= Math.exp(-9 * dt);
       const angle = -Math.PI / 2 - 0.19 + yaw + 0.085 * Math.sin(time * 0.75) - 0.42 * transition;

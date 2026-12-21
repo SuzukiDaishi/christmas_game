@@ -33,7 +33,7 @@
           <button class="cta" id="play">Play <span>↗</span></button>
           <button id="items">Items <small id="total"></small></button>
         </nav>
-        <div id="load-failed" hidden><p role="alert">ゲームを読み込めませんでした。WebGL 2 対応のブラウザでお試しください。</p><button class="cta" id="reload">再読み込み</button></div>
+        <div id="load-failed" hidden><p role="alert">ゲームの読み込みに失敗しました。通信状況を確認して、もう一度お試しください。</p><button class="cta" id="reload">再読み込み</button></div>
       </div>
     </section>
 
@@ -240,6 +240,7 @@
       <form method="dialog"><button class="glass">閉じる</button></form>
     </dialog>
   </main>
+  <div id="recovering" role="status" hidden>描画を復旧中です。まもなく再開します。</div>
   <script type="module" src="/src/start.js"></script>
 </body>
 </html>

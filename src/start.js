@@ -52,7 +52,7 @@ async function enter() {
   try {
     const [loaded] = await Promise.all([
       import('./main.js').then(m=>m.boot({
-        audio, goHome:()=>navigate('home'), fail,
+        audio, goHome:()=>navigate('home'),
         controls:()=>pad,
       })),
       lite ? null : new Promise(resolve=>setTimeout(resolve,2200)),
@@ -124,6 +124,7 @@ function accept() {
 }
 const directions={ArrowLeft:{x:-1},ArrowRight:{x:1},ArrowUp:{y:-1},ArrowDown:{y:1}};
 addEventListener('keydown',e=>{
+  if (el('game').inert) return;
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (modal()) {
     if (directions[e.code]) {
@@ -145,7 +146,7 @@ function poll(now) {
   if (!navigator.getGamepads) return;
   let gp;
   try {
-    if (!document.hidden) gp = Array.from(navigator.getGamepads()).find(g=>g?.connected);
+    if (!document.hidden && !el('game').inert) gp = Array.from(navigator.getGamepads()).find(g=>g?.connected);
   } catch {
     // Embedded browsers may block the Gamepad API by permissions policy.
     pad = {};
