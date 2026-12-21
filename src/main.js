@@ -53,7 +53,7 @@ import {
   waterLevel,
 } from './route.js';
 import { createCelebration } from './celebration.js';
-import { bankDishes, dishGuide, placeDishes } from './collection.js';
+import { bankDishes, dishGuide, placeDishes, revealDuration } from './collection.js';
 import { dishes } from './dishes.js';
 import { known, reveal, tint } from './museum.js';
 
@@ -832,7 +832,7 @@ export async function boot({ audio, goHome, fail, controls }) {
   let added = [];
   let ceremonyAge = 0;
   function syncAudio() {
-    sound?.pause(document.hidden || ui.credits.open || !['playing','dead','complete'].includes(mode));
+    sound?.pause(document.hidden || ui.credits.open || !['playing','dead','complete','unlocks'].includes(mode));
   }
   document.addEventListener('visibilitychange', syncAudio);
   ui['credits-button'].addEventListener('click', syncAudio);
@@ -957,8 +957,11 @@ export async function boot({ audio, goHome, fail, controls }) {
     if (!['intro','playing','complete','dead','unlocks'].includes(mode)) return;
     const paused = document.hidden || ui.credits.open;
     if (mode === 'unlocks') {
-      if (!paused) ceremonyAge += dt;
-      if (ceremonyAge > 3.5 + added.length*.55 && !race.storageError) goHome();
+      if (!paused) {
+        ceremonyAge += dt;
+        sound?.updateUnlocks(camera, added.length, ceremonyAge);
+        if (ceremonyAge > revealDuration(added.length) && !race.storageError) goHome();
+      }
       return;
     }
     if (mode === 'complete' && !paused) {
@@ -1078,6 +1081,7 @@ export async function boot({ audio, goHome, fail, controls }) {
     reveal(added,race.storageError);
     ui.unlocks.querySelector('button').focus();
     syncAudio();
+    sound?.updateUnlocks(camera, added.length, ceremonyAge);
   }
   renderer.setAnimationLoop(frame);
   ui.start.querySelector('span').textContent = 'スタート地点へ';
@@ -1086,6 +1090,7 @@ export async function boot({ audio, goHome, fail, controls }) {
     jump() { if (mode === 'playing') player.jumpBuffer = .12; },
     menu(next) {
       if (next === 'intro') return choose();
+      if (mode === 'unlocks') sound?.reset({ immediate: true });
       clearInput();
       ui.mute.hidden = true;
       ui.game.classList.remove('cinematic','boosting');

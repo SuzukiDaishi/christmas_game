@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { PerspectiveCamera } from 'three';
 import { spatialParams, immersionParams } from '../src/spatial-audio.js';
 import { RiverAudio } from '../src/river-audio.js';
+import { MAX_PICKUPS, revealDuration } from '../src/collection.js';
 import { createRace, SPAWN_DURATION } from '../src/race.js';
 import { advanceFrame, FALL, riverCenter } from '../src/route.js';
 
@@ -275,6 +276,52 @@ test('a late awards clip joins at the camera time and never repeats', () => {
   audio.awards.source.onended();
   audio.update(race, camera, 0, 8.5);
   assert.equal(audio.mixer.voices.size, 0);
+});
+
+test('the collection reveal selects one full phrase per new dish count', () => {
+  const camera = new PerspectiveCamera();
+  const clips = {};
+  for (let n = 1; n <= MAX_PICKUPS; n++) {
+    const buffer = readFileSync(new URL(`../src/album/keepsakes-${n}.mp3`, import.meta.url));
+    assert.ok(buffer.length > 0);
+    clips['album' + n] = buffer;
+  }
+  const audio = new RiverAudio(fakeContext(), clips);
+  audio.updateUnlocks(camera, 0, 0);
+  assert.equal(audio.mixer.voices.size, 0);
+  for (let n = 1; n <= MAX_PICKUPS; n++) {
+    audio.updateUnlocks(camera, n, 0);
+    const cue = audio.album;
+    assert.equal(cue.source.buffer, clips['album' + n]);
+    assert.equal(cue.source.loop, false);
+    assert.equal(cue.source.offset, 0);
+    assert.equal(cue.panner.output, audio.mixer.master);
+    audio.muted = true;
+    audio.updateUnlocks(camera, n, 0.1);
+    assert.equal(audio.mixer.master.gain.value, 0);
+    audio.muted = false;
+    audio.updateUnlocks(camera, n, 0.2);
+    assert.deepEqual([...audio.mixer.voices], [cue]);
+    audio.reset({ immediate: true });
+    assert.equal(cue.panner.output, null);
+    assert.equal(audio.album, null);
+  }
+});
+
+test('late reveal audio catches up and stays silent after the last card even on save failure', () => {
+  const camera = new PerspectiveCamera();
+  const audio = new RiverAudio(fakeContext(), {});
+  audio.updateUnlocks(camera, 2, 0);
+  assert.equal(audio.album, null);
+  audio.clips.album2 = {};
+  audio.updateUnlocks(camera, 2, 0.7);
+  assert.equal(audio.album.source.offset, 0.7);
+  audio.album.source.onended();
+  audio.updateUnlocks(camera, 2, revealDuration(2) + 1);
+  assert.equal(audio.mixer.voices.size, 0);
+  audio.reset();
+  audio.updateUnlocks(camera, 2, revealDuration(2));
+  assert.equal(audio.album, null);
 });
 
 test('only the player cues the piano, once per race at the elapsed scene time', () => {

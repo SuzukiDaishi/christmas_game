@@ -1,5 +1,5 @@
 import { dishes } from './dishes.js';
-import { tiers, loadCollection } from './collection.js';
+import { CARD_INTERVAL, tiers, loadCollection } from './collection.js';
 
 const el = id => document.getElementById(id);
 export const known = loadCollection(dishes);
@@ -121,7 +121,7 @@ export function reveal(added, failed) {
   row.replaceChildren();
   added.forEach((dish,i) => {
     const card = document.createElement('div');
-    card.style.setProperty('--delay', (.55*i) + 's');
+    card.style.setProperty('--delay', (CARD_INTERVAL * i) + 's');
     card.style.setProperty('--tier', tint[dish.tier]);
     card.innerHTML = '<small>NEW　' + tiers[dish.tier] + '</small>';
     card.append(photo(dish), dish.name);

@@ -3,6 +3,9 @@ import { FALL, SECOND_FALL, THIRD_FALL, riverCenter, riverHalfWidth, START } fro
 export const COLLECTION_KEY = 'ishikari.dishes.v1';
 export const tiers = ['NORMAL', 'RARE', 'LEGENDARY'];
 const slots = [START + 38, FALL + 74, FALL + 272, SECOND_FALL + 118, THIRD_FALL + 48];
+export const MAX_PICKUPS = slots.length;
+export const CARD_INTERVAL = 0.55;
+export const revealDuration = count => count * CARD_INTERVAL + 3.5;
 const reach = 1.45;
 
 export function loadCollection(menu, read = () => localStorage.getItem(COLLECTION_KEY)) {

@@ -1,5 +1,6 @@
 import { MathUtils } from 'three';
 import { createCalls, playCall } from './calls.js';
+import { MAX_PICKUPS, revealDuration } from './collection.js';
 import { SpatialMixer } from './spatial-audio.js';
 import { CASCADES, FALLS, FALL_HALF_WIDTH, THIRD_FALL, raceTimeScale, riverCenter, waterLevel } from './route.js';
 
@@ -18,6 +19,9 @@ async function loadSounds(context, clips) {
   files.push(['race', new URL('./lace-game-pulse-clean.mp3', import.meta.url)]);
   files.push(['piano', new URL('./headwaters.wav', import.meta.url)]);
   files.push(['awards', new URL('./riverlight.wav', import.meta.url)]);
+  for (let n = 1; n <= MAX_PICKUPS; n++) {
+    files.push(['album' + n, new URL(`./album/keepsakes-${n}.mp3`, import.meta.url)]);
+  }
   await Promise.all(files.map(async ([name, url]) => {
     try {
       const response = await fetch(url);
@@ -70,6 +74,7 @@ export class RiverAudio {
     this.bird = null;
     this.piano = null;
     this.awards = null;
+    this.album = null;
     this.wet = false;
   }
 
@@ -185,6 +190,18 @@ export class RiverAudio {
       }
       if (bear.phase !== 'chase' && bear.phase !== 'swipe') this.bears.delete(bear);
     }
+  }
+
+  // A separate take for each card count keeps the last phrase intact.
+  updateUnlocks(camera, count, age) {
+    if (this.paused) return;
+    const clip = this.clips['album' + count];
+    if (!this.album && clip && age < revealDuration(count)) {
+      this.album = this.mixer.play(clip, null, {
+        music: true, bypassWater: true, level: 0.42, offset: age,
+      });
+    }
+    this.mixer.update(camera, 0, this.muted ? 0 : 1);
   }
 
   update(race, camera, wet, ceremonyAge = 0) {
