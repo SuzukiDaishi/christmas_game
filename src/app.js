@@ -55,6 +55,13 @@ document.addEventListener('keydown', event => {
       ['a', 'c', 'x'].includes(event.key.toLowerCase())) event.preventDefault();
 });
 
+// Let the browser ask once for both keyboard and toolbar reloads.
+// In-game actions such as R to retry never unload the page.
+window.addEventListener('beforeunload', event => {
+  event.preventDefault();
+  event.returnValue = true;
+});
+
 function updateGuide() {
   const guide = el('install-guide');
   install.hidden = installed() || !installPrompt;
