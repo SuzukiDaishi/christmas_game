@@ -1028,7 +1028,7 @@ export async function boot({ audio, goHome, fail, controls }) {
     }
     const currentlyWet = camera.position.y < waterLevel(-camera.position.z) - 0.022;
     submersion = inCut ? 0 : smooth(submersion, currentlyWet ? 1 : 0, 10.5, dt);
-    if (!paused) sound?.update(race, camera, submersion);
+    if (!paused) sound?.update(race, camera, submersion, ceremonyAge);
     skySubmerged.value = submersion;
     updateForest(player.s, submersion);
     updateRedd(race);
@@ -1071,6 +1071,7 @@ export async function boot({ audio, goHome, fail, controls }) {
   }
   function advanceCeremony() {
     if (mode !== 'complete') return;
+    sound?.reset({ immediate: true });
     if (!added.length) return goHome();
     ceremonyAge = 0;
     setMode('unlocks');

@@ -228,6 +228,55 @@ test('the stereo piano rings into the awards and fades out', () => {
   assert.ok(peakAt(duration - 0.1) < 10);
 });
 
+test('the awards fanfare fits the 8.5-second podium shot', () => {
+  const wav = readFileSync(new URL('../src/riverlight.wav', import.meta.url));
+  const data = wav.indexOf('data');
+  assert.ok(data > 0);
+  assert.equal(wav.readUInt32LE(data + 4) / wav.readUInt32LE(28), 8.5);
+});
+
+test('the podium overlaps the piano once, honors mute and clears on skip', () => {
+  const camera = new PerspectiveCamera();
+  const race = createRace([], null);
+  const audio = new RiverAudio(fakeContext(), { piano: {}, awards: {} });
+  race.phase = 'spawning';
+  race.player.spawn = { age: 0 };
+  audio.update(race, camera, 1);
+  assert.equal(audio.awards, null);
+  race.phase = 'finished';
+  audio.update(race, camera, 1, 0);
+  const fanfare = audio.awards;
+  assert.deepEqual([...audio.mixer.voices], [audio.piano, fanfare]);
+  assert.equal(fanfare.source.buffer, audio.clips.awards);
+  assert.equal(fanfare.source.loop, false);
+  assert.equal(fanfare.panner.output, audio.mixer.master);
+  audio.muted = true;
+  audio.update(race, camera, 0, 0.5);
+  assert.equal(audio.mixer.master.gain.value, 0);
+  audio.muted = false;
+  audio.update(race, camera, 0, 1);
+  assert.equal(audio.awards, fanfare);
+  audio.reset({ immediate: true });
+  assert.equal(audio.mixer.voices.size, 0);
+  assert.equal(fanfare.panner.output, null);
+  assert.equal(audio.awards, null);
+});
+
+test('a late awards clip joins at the camera time and never repeats', () => {
+  const camera = new PerspectiveCamera();
+  const race = createRace([], null);
+  const audio = new RiverAudio(fakeContext(), {});
+  race.phase = 'finished';
+  audio.update(race, camera, 0, 0);
+  assert.equal(audio.mixer.voices.size, 0);
+  audio.clips.awards = {};
+  audio.update(race, camera, 0, 0.27);
+  assert.equal(audio.awards.source.offset, 0.27);
+  audio.awards.source.onended();
+  audio.update(race, camera, 0, 8.5);
+  assert.equal(audio.mixer.voices.size, 0);
+});
+
 test('only the player cues the piano, once per race at the elapsed scene time', () => {
   const camera = new PerspectiveCamera();
   const race = createRace([], null);

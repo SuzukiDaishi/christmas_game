@@ -17,6 +17,7 @@ async function loadSounds(context, clips) {
   const files = effects.map(name => [name, new URL('sfx/' + name + '.wav', document.baseURI)]);
   files.push(['race', new URL('./lace-game-pulse-clean.mp3', import.meta.url)]);
   files.push(['piano', new URL('./headwaters.wav', import.meta.url)]);
+  files.push(['awards', new URL('./riverlight.wav', import.meta.url)]);
   await Promise.all(files.map(async ([name, url]) => {
     try {
       const response = await fetch(url);
@@ -68,6 +69,7 @@ export class RiverAudio {
     this.bears.clear();
     this.bird = null;
     this.piano = null;
+    this.awards = null;
     this.wet = false;
   }
 
@@ -185,7 +187,7 @@ export class RiverAudio {
     }
   }
 
-  update(race, camera, wet) {
+  update(race, camera, wet, ceremonyAge = 0) {
     if (this.paused) return;
     // Start the glide before adding the takeoff or landing splash.
     this.mixer.setTimeScale(raceTimeScale(race.player));
@@ -202,8 +204,14 @@ export class RiverAudio {
         music: true, bypassWater: true, level: 0.5, offset: race.player.spawn.age,
       });
     }
-    // Duck the river independently of the death reverb and the final piano note.
-    const effectsLevel = dead || race.phase === 'finished' ? 0.19 : spawning && this.piano ? 0.45 : 1;
+    // The opening strings overlap the piano tail. Keep both outside the water filter.
+    const finished = race.phase === 'finished';
+    if (finished && !this.awards && this.clips.awards) {
+      this.awards = this.mixer.play(this.clips.awards, null, {
+        music: true, bypassWater: true, level: 0.42, offset: ceremonyAge,
+      });
+    }
+    const effectsLevel = dead || finished ? 0.19 : spawning && this.piano ? 0.45 : 1;
     this.mixer.update(camera, wet, this.muted ? 0 : 1, effectsLevel);
   }
 }
