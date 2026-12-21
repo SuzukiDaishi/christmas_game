@@ -5,16 +5,16 @@ const recentKey = 'ishikari.graphics.v1';
 function recentGraphics() {
   try {
     const value = JSON.parse(localStorage.getItem(recentKey));
-    if (value?.until > Date.now()) return value.mode;
+    return value?.until > Date.now();
   } catch { /* Private browsing may deny access. */ }
 }
-export function rememberInterruption(mode) {
+export function rememberInterruption() {
   try {
-    localStorage.setItem(recentKey, JSON.stringify({ mode, until: Date.now() + 30 * 60 * 1000 }));
+    localStorage.setItem(recentKey, JSON.stringify({ until: Date.now() + 30 * 60 * 1000 }));
   } catch { /* Recovery does not require persistent storage. */ }
 }
 export const display = displayProfile({
-  requested: params.get('quality'), view: params.get('view'),
+  requested: params.get('quality'),
   coarse: matchMedia('(pointer: coarse)').matches,
   handheld: /iPhone|iPod|iPad|Android/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),

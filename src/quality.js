@@ -7,13 +7,10 @@ export function resolveQuality(value, coarse) {
 
 // Missing hints are normal on iOS. Never classify a device as slow solely
 // because of its screen size or a missing memory / CPU estimate.
-export function displayProfile({ requested, view, coarse, handheld, memory, cores, saveData, recent }) {
+export function displayProfile({ requested, coarse, handheld, memory, cores, saveData, recent = false }) {
   const constrained = (memory > 0 && memory <= 2) || (cores > 0 && cores <= 2);
-  const automatic = !['low', 'high', 'mobile'].includes(requested);
-  const canvas = view === '2d' || (automatic && recent === '2d');
-  const quality = canvas ? 'mobile' : resolveQuality(requested,
-    coarse || handheld || constrained || saveData || recent === 'safe');
-  return { quality, canvas, steady: quality === 'mobile' && (canvas || constrained || recent === 'safe') };
+  const quality = resolveQuality(requested, coarse || handheld || constrained || saveData || recent);
+  return { quality, steady: quality === 'mobile' && (constrained || recent) };
 }
 
 // Judge the real race, including countdown frames. Do not penalize a single

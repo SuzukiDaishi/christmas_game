@@ -111,7 +111,7 @@ test('the release link loads fresh HTML online and the installed game offline', 
     return new Response(url);
   });
   await sw.install();
-  const url = 'play.html?quality=mobile&view=2d';
+  const url = 'play.html?quality=mobile&stats=1';
   assert.equal(await (await sw.get(url)).text(), base + url);
   connected = false;
   assert.equal(await (await sw.get(url)).text(), base + 'index.html');

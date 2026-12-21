@@ -15,8 +15,8 @@
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" sizes="any">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <title>石狩川</title>
-  <script type="module" crossorigin src="./assets/index-DssYNrPX.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DoKRHJvZ.css">
+  <script type="module" crossorigin src="./assets/index-oqBhNyUp.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BM9wz5Fm.css">
 </head>
 <body>
   <main id="game" data-mode="title">
@@ -242,6 +242,9 @@
       <form method="dialog"><button class="glass">閉じる</button></form>
     </dialog>
   </main>
-  <div id="recovering" role="status" hidden>描画を復旧中です。まもなく再開します。</div>
+  <div id="recovering" hidden>
+    <p role="status">3D描画の復旧を待っています。復旧すると自動で再開します。</p>
+    <button id="reload-game" class="primary" hidden>再読み込みして最初からやり直す</button>
+  </div>
 </body>
 </html>

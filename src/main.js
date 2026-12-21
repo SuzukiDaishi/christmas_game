@@ -5,7 +5,6 @@ import { quality, lite, raceSaveState, display, rememberInterruption } from './a
 import { frameBudget, mobileResolution } from './quality.js';
 import { watchGraphics } from './graphics-recovery.js';
 import { warmPredators } from './warmup.js';
-import { canvasRiver } from './canvas-river.js';
 import { advanceEagle, flightFocus, threatenedByBird } from './eagle.js';
 import { createBirdViews } from './eagle-view.js';
 import { RiverAudio } from './river-audio.js';
@@ -897,13 +896,20 @@ export async function boot({ audio, goHome, controls }) {
   scene.fog = new THREE.FogExp2(dryFog, 0.0048);
   scene.background = lite ? scene.fog.color : dryFog;
   const camera = new THREE.PerspectiveCamera(56, 1, 0.036, lite ? 180 : 730);
-  let renderer, world, flat;
+  let renderer;
+  try {
+    renderer = createRenderer();
+  } catch (error) {
+    byId('load-failed').querySelector('p').textContent =
+      '3D描画を開始できませんでした。ほかのタブを閉じて再読み込みしてください。プレイにはWebGL 2が必要です。';
+    throw error;
+  }
   let interrupted = false;
   let limitFrames = display.steady;
   const needsLimit = frameBudget();
   let sampleResolution = lite && !limitFrames && devicePixelRatio >= 1.25 ? mobileResolution() : null;
   const stats = params.get('stats') === '1' ? createFrameStats(
-    () => flat ? '2D' : quality + ' ×' + renderer.getPixelRatio()) : null;
+    () => quality + ' ×' + renderer.getPixelRatio()) : null;
 
   function resize() {
     if (interrupted || document.hidden) return;
@@ -911,46 +917,25 @@ export async function boot({ audio, goHome, controls }) {
     camera.aspect = w / h;
     camera.fov = camera.aspect < 0.83 ? 64 : 56;
     camera.updateProjectionMatrix();
-    if (flat) return flat.resize();
     const ratio = renderer.getPixelRatio();
     if (ui.river.width !== Math.floor(w * ratio) || ui.river.height !== Math.floor(h * ratio))
       renderer.setSize(w, h, false);
     renderer.getDrawingBufferSize(pixels);
   }
 
-  function useCanvas() {
-    flat = canvasRiver(ui.river);
-    sampleResolution = null;
-    limitFrames = true;
-    renderer?.dispose();
-    renderer = world = null;
-    scene.clear();
-    ui.river.width = ui.river.height = 1;
-    ui.river.setAttribute('aria-label', '石狩川をさかのぼる5体のサケの2Dレース');
-    ui['swimmer-tags'].hidden = pickupFlare.hidden = true;
-    ui.game.classList.remove('cinematic');
+  const world = await loadWorld(scene, renderer);
+  if (renderer.getContext().isContextLost()) {
+    rememberInterruption();
+    byId('load-failed').querySelector('p').textContent =
+      '起動中に3D描画が中断されました。再読み込みしてもう一度お試しください。';
+    throw new Error('WebGL context lost during startup');
   }
-  if (!display.canvas) {
-    try {
-      renderer = createRenderer();
-      world = await loadWorld(scene, renderer);
-      if (renderer.getContext().isContextLost()) {
-        rememberInterruption('safe');
-        useCanvas();
-      }
-    } catch (error) {
-      console.warn('3Dを起動できないため2D表示で続けます', error);
-      useCanvas();
-    }
-  } else useCanvas();
   resize();
   addEventListener('resize', resize);
-  const choices = world?.models ?? fishNames.map(name => Object.assign(new THREE.Group(), { name }));
-  choices.forEach((fish, i) => { fish.userData.skin = i; });
+  const choices = world.models;
   const [autumn, silver, fillet] = choices;
   const models = { autumn, silver, fillet };
   const picker = createSelection(renderer, choices, lite);
-  let skins;
   let playerModel;
   let rivals = [];
   let submersion = 0;
@@ -978,36 +963,32 @@ export async function boot({ audio, goHome, controls }) {
       toggleMute();
   });
   function splash(x, y, s, scale, count) {
-    world?.water.splash(x, y, s, scale, count);
+    world.water.splash(x, y, s, scale, count);
     sound?.splash(x, y, s, scale);
   }
 
   function removeRivals() {
-    const previous = rivals;
-    rivals = [];
-    if (!world) return;
-    for (const { fish } of previous) {
+    for (const { fish } of rivals) {
       scene.remove(fish);
       fish.traverse((mesh) => {
         if (mesh.isMesh) for (const material of [mesh.material].flat()) material.dispose();
       });
     }
+    rivals = [];
   }
 
   function restart() {
     sound?.reset();
     ceremonyAge = 0;
-    world?.impacts.reset();
+    world.impacts.reset();
     playerModel.fish.visible = true;
     removeRivals();
-    const opponents = chooseOpponentModels(models, playerModel.fish);
-    skins = [...opponents, playerModel.fish].map(fish => fish.userData.skin);
-    rivals = world ? opponents.map(makeOpponent) : opponents.map(fish => ({ fish }));
-    if (world) scene.add(...rivals.map((rival) => rival.fish));
+    rivals = chooseOpponentModels(models, playerModel.fish).map(makeOpponent);
+    scene.add(...rivals.map((rival) => rival.fish));
     submersion = 0;
     race = newRace();
     placeDishes(race, dishes, known);
-    world?.celebration.reset(race.pickups, lite ? renderer : null, camera);
+    world.celebration.reset(race.pickups, lite ? renderer : null, camera);
     backingUp = false;
     byId('found').hidden = true;
     pickupFlare.hidden = true;
@@ -1026,7 +1007,7 @@ export async function boot({ audio, goHome, controls }) {
   }
 
   function choose() {
-    world?.impacts.reset();
+    world.impacts.reset();
     if (playerModel) playerModel.fish.visible = true;
     clearInput();
     inCut = false;
@@ -1045,17 +1026,15 @@ export async function boot({ audio, goHome, controls }) {
     // without usable audio can still run the whole race.
     if (!sound && window.AudioContext) {
       try {
-        sound = new RiverAudio(audio ?? new AudioContext(), undefined, undefined, { lite: lite || !!flat });
+        sound = new RiverAudio(audio ?? new AudioContext(), undefined, undefined, { lite });
       } catch (error) {
         console.warn('音声を開始できませんでした', error);
       }
     }
     const fish = picker.take();
     playerModel = { fish, phase: swimTime };
-    if (world) {
-      scene.add(fish);
-      renderer.shadowMap.needsUpdate = !lowQuality;
-    }
+    scene.add(fish);
+    renderer.shadowMap.needsUpdate = !lowQuality;
     restart();
   }
   ui.restart.addEventListener('click', restart);
@@ -1079,17 +1058,20 @@ export async function boot({ audio, goHome, controls }) {
       if (!event.repeat) startSelected();
     }
   });
+  const reloadGame = byId('reload-game');
+  reloadGame.onclick = () => location.reload();
   function suspendGraphics(paused) {
     interrupted = paused;
     previousFrame = 0;
     clearInput();
     ui.game.inert = paused;
+    reloadGame.hidden = true;
     byId('recovering').hidden = !paused;
     syncAudio();
   }
-  if (renderer) watchGraphics(ui.river, {
+  watchGraphics(ui.river, {
     pause() {
-      rememberInterruption('safe');
+      rememberInterruption();
       suspendGraphics(true);
     },
     restore() {
@@ -1101,17 +1083,12 @@ export async function boot({ audio, goHome, controls }) {
       suspendGraphics(false);
       resize();
     },
-    fallback() {
-      rememberInterruption('2d');
-      useCanvas();
-      picker.useCanvas();
-      suspendGraphics(false);
-      resize();
+    offerReload() {
+      reloadGame.hidden = false;
     },
   });
 
   function frame(now) {
-    // Keep one scheduler across WebGL resets and the Canvas 2D fallback.
     requestAnimationFrame(frame);
     if (document.hidden || interrupted) {
       previousFrame = 0;
@@ -1159,7 +1136,7 @@ export async function boot({ audio, goHome, controls }) {
     let elapsed = paused ? 0 : dt;
     if (mode === 'intro') {
       swimTime.value += elapsed * 2.45;
-      for (const model of world?.models ?? []) {
+      for (const model of choices) {
         const t = swimTime.value;
         spines.get(model).bend(t + 0.24 * Math.sin(t), model.userData.fillet ? 0.005 : 0.044, 0, false,
           { beat: t * 1.9, load: 0.08, roll: 0.062 * Math.sin(0.83 * t) });
@@ -1202,14 +1179,6 @@ export async function boot({ audio, goHome, controls }) {
       if (race.eagle.phase === 'leave') advanceEagle(race.eagle, race, elapsed);
     }
     clock.value += elapsed;
-    if (flat) {
-      if (player.dead) player.deathAge = (player.deathAge ?? 0) + elapsed;
-      camera.position.set(player.x, player.y + 1, -player.s + 1);
-      camera.lookAt(player.x, player.y, -player.s - 2);
-      if (!paused) sound?.update(race, camera, underwaterView ? 1 : 0, ceremonyAge);
-      flat.draw(race, skins, clock.value, underwaterView, tint);
-      return;
-    }
     const { showBears, showBirds, celebration, impacts, skySubmerged, updateForest, updateRedd, water, moveSun } = world;
     showBears(race.bears, clock.value, elapsed, splash, lite ? player.s : undefined);
     showBirds(race.eagle, clock.value);

@@ -54,16 +54,13 @@ test('touch defaults to mobile and explicit quality overrides do not depend on i
 });
 
 test('the automatic profile accounts for mobile browsers, hardware hints and recent graphics failures', () => {
-  assert.deepEqual(displayProfile({ handheld: true }), { quality: 'mobile', steady: false, canvas: false });
+  assert.deepEqual(displayProfile({ handheld: true }), { quality: 'mobile', steady: false });
   assert.equal(displayProfile({}).quality, 'high');
   assert.equal(displayProfile({ saveData: true }).quality, 'mobile');
-  for (const hints of [{ memory: 2 }, { cores: 2 }, { recent: 'safe' }]) {
-    assert.deepEqual(displayProfile(hints), { quality: 'mobile', steady: true, canvas: false });
+  for (const hints of [{ memory: 2 }, { cores: 2 }, { recent: true }]) {
+    assert.deepEqual(displayProfile(hints), { quality: 'mobile', steady: true });
   }
-  assert.ok(displayProfile({ requested: 'auto', recent: '2d' }).canvas);
-  assert.equal(displayProfile({ requested: 'mobile', recent: '2d' }).canvas, false);
   assert.equal(displayProfile({ requested: 'high', handheld: true }).quality, 'high');
-  assert.ok(displayProfile({ view: '2d' }).canvas);
 });
 
 test('sustained low throughput or frequent spikes trigger a stable frame budget', () => {
