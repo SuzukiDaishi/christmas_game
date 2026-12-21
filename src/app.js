@@ -24,6 +24,7 @@ export const display = displayProfile({
 export const { quality } = display;
 export const lite = quality === 'mobile';
 const profile = lite ? 'mobile' : 'desktop';
+document.documentElement.toggleAttribute('data-save-data', !!navigator.connection?.saveData);
 document.documentElement.dataset.quality = quality;
 
 const el = id => document.getElementById(id);

@@ -6,7 +6,20 @@
 
 [料理のリスト](src/dishes.js) の座標で楕円または多角形に切り抜き、縮小して表示します。切り抜きには元画像と同じ個別のライセンスが適用されます。国と地域は料理のスタイルや提供例を示し、旗には [Flagpedia](https://flagpedia.net/) の画像を使っています。
 
-## タイトルとホーム
+## タイトル・読み込み中・ホーム
+
+[横画面](src/asahibashi-wide.webp)と[縦画面](src/asahibashi-tall.webp)の背景は、ゲームの旭橋と河岸、秋サケと銀毛の3Dモデルを使って描画しました。5匹の体の動きには本編と同じ [泳ぎの処理](src/body-motion.js) を使い、[水面のシェーダー](scripts/title/water.frag) で屈折や映り込みを合成しています。手前の魚を見やすくするため、橋とサケを別々の距離で撮影しています。
+
+映像は80フレームで一周4.8秒です。映像の読み込み中や動きを抑える設定では、先頭フレームの静止画（[横](src/ishikari-still-wide.webp)・[縦](src/ishikari-still-tall.webp)）を表示します。タイトルやボタンはゲーム側の表示です。
+
+### 再書き出し
+
+通常のビルドには書き出し済みのWebPを使います。再作成には開発用の Playwright、WebGL 2 対応の Chromium、libwebp_anim 対応の FFmpeg が必要です。別にインストールしたものを使う場合、環境変数 `PLAYWRIGHT_MODULE` に Playwright の index.mjs の絶対パス、`CHROME_PATH` と `FFMPEG` に各実行ファイルのパスを指定できます。
+
+- `node scripts/render-title.mjs 0` で横と縦の最初のフレームを `previews/title/` に書き出します。0〜79の任意のフレームを指定できます。
+- `node scripts/render-title.mjs` で全フレームを描画し、`src/` の映像2本と静止画2枚を更新します。
+
+## 旧タイトル背景（現在は未使用）
 
 背景の2点は内蔵の ImageGen で生成しました。横画面の画像を参照して、スマホ用に構図を縦に作り直しています。文字とボタンはゲーム側で重ねています。
 

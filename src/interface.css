@@ -7,9 +7,17 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
 #game:is([data-mode=home],[data-mode=title],[data-mode=loading],[data-mode=album]) #river { visibility:hidden; }
 #recovering {position:fixed;inset:0;z-index:110;display:grid;place-content:center;justify-items:center;padding:2rem;background:#062129ed;text-align:center;}
 #lobby {
-  position:absolute; inset:0; overflow:hidden; background:
-  linear-gradient(90deg,#03171bbf,transparent 62%),linear-gradient(0deg,#021d23b3,transparent 36%),url('./ishikari.png') 62% center/cover;
+  /* The lobby stays mounted from the title through loading and home. */
+  --poster:url('./ishikari-still-wide.webp');
+  --film:url('./asahibashi-wide.webp');
+  --framing:61% 36% / cover no-repeat;
+  --shade:linear-gradient(90deg,#03171bbf,transparent 60%),linear-gradient(0deg,#021d2366,transparent 26%);
+  position:absolute; inset:0; overflow:hidden;
+  background:var(--shade),var(--motion,none) var(--framing),var(--poster) var(--framing) #031e20;
   color:#fffaf1;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-quality]:not([data-save-data]) #lobby {--motion:var(--film);}
 }
 .lobby-content {position:absolute;left:7.6vw;top:50%;transform:translateY(-47%);width:min(38vw,34rem);}
 #game-title {
@@ -52,7 +60,8 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
 #install {background:var(--peach);justify-content:center;width:100%;}
 #offline {border-top:1px solid var(--line);margin-top:1.15rem;padding-top:1.15rem;}
 #offline-progress {width:100%;height:.5rem;accent-color:var(--peach);}
-#loading {max-width:24rem;min-height:8rem;text-shadow:0 2px 6px #00151f;}
+/* Keep the title anchored while the button row changes to the progress bar. */
+#loading {max-width:24rem;height:3.7rem;text-shadow:0 2px 6px #00151f;}
 .loading-line {border-radius:3px;overflow:hidden;background:#ffffff42;height:3px;margin-bottom:1rem;}
 .loading-line:after {content:"";display:block;width:38%;height:100%;background:var(--peach);animation:stream 1.3s infinite ease-in-out;}
 #loading small,.album-label small,#dish-id,#unlocks>small {font:700 .76rem/1.4 Arial,sans-serif;letter-spacing:.17em;color:var(--peach);}
@@ -60,15 +69,37 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
 @keyframes stream {from{transform:translateX(-105%)}to{transform:translateX(264%)}}
 @keyframes arrive {from{opacity:0;translate:0 .6rem}to{opacity:1;translate:0 0}}
 @media (max-aspect-ratio: 1/1) {
-  #lobby {background:linear-gradient(0deg,#02181fcc 0%,#03191d80 32%,transparent 58%,#01171977),url('./ishikari-portrait.png') 52% 39% / cover,#031e20;}
+  #lobby {
+    --poster:url('./ishikari-still-tall.webp');
+    --film:url('./asahibashi-tall.webp');
+    --framing:50% 22% / cover no-repeat;
+    --shade:linear-gradient(0deg,#02181fcc,#03191d80 30%,transparent 47%);
+  }
   .lobby-content {top:auto;bottom:max(11.5%,calc(env(safe-area-inset-bottom) + 2.4rem));left:7%;width:86%;transform:none;}
   #game-title {font-size:min(24vw,12.5vh);text-align:center;margin:0;padding-left:.07em;}
   #home,#enter,#loading,#load-failed {margin-top:4.5vh;}
-  #loading {min-height:6rem;}
+  .loading-line {margin-bottom:.45rem;}
+  #loading p {line-height:1.5;margin-top:.25rem;text-wrap:pretty;}
   #enter {width:100%;}
   #home {gap:3vw}
   #home button {min-width:0;flex:1;padding-inline:.9rem;font-size:1.065rem;gap:.4rem!important;}
   #game:is([data-mode=title],[data-mode=home]) .hud {top:max(3%,env(safe-area-inset-top));}
+}
+@media (max-aspect-ratio:1/1) and (max-height:700px) {
+  .lobby-content {bottom:max(7%,calc(env(safe-area-inset-bottom) + 2.8rem));}
+  #game-title {font-size:min(22vw,11vh);}
+  #home,#enter,#loading,#load-failed {margin-top:3vh;}
+  #loading p {font-size:.86rem;}
+}
+@media (min-aspect-ratio:2/3) and (max-aspect-ratio:1/1) and (min-width:560px) {
+  #lobby {
+    --framing:50% 14% / 100% min(177.78vw,143vh) no-repeat;
+    --shade:linear-gradient(0deg,#02181fcc,transparent 34%);
+  }
+  .lobby-content {display:flex;align-items:center;justify-content:space-between;bottom:max(4.5%,env(safe-area-inset-bottom));}
+  #game-title {font-size:9vw;}
+  #home,#enter,#loading,#load-failed {margin:0;width:56%;}
+  #home {gap:1.5vw;}
 }
 #album,#unlocks {position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;background:radial-gradient(ellipse at 60% 0,#14495a,transparent 75%),#061d27;}
 #album {padding:0 max(5vw,.85rem) 5rem;scroll-padding-top:5rem;}

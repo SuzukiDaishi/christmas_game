@@ -97,6 +97,24 @@ test('a light title load, recoverable save, offline practice and incremental upd
   assert.equal([...store.keys()].filter(k => k.includes('index.html')).length, 1);
 });
 
+test('install caches the title posters, offline save covers rotation without a connection', async () => {
+  const posters = ['assets/ishikari-still-wide-a.webp', 'assets/ishikari-still-tall-b.webp'];
+  const movies = ['assets/asahibashi-wide-c.webp', 'assets/asahibashi-tall-d.webp'];
+  const requests = [];
+  let online = true;
+  const sw = createWorker(new Map(), async url => {
+    if (!online) throw new Error('offline');
+    requests.push(url);
+    return new Response(url);
+  }, 'v1', [...posters, ...movies].map(path => [path, 'v1', 30]));
+  await sw.install();
+  assert.ok(posters.every(path => requests.includes(base + path)));
+  assert.ok(movies.every(path => !requests.includes(base + path)));
+  await sw.send('ishikari-save');
+  online = false;
+  for (const path of [...posters, ...movies]) assert.ok((await sw.get(path)).ok);
+});
+
 const variants = [
   ['assets/desktop-world.js', 'pc', 120, 'desktop'],
   ['assets/forest.jpg', 'trees', 600, 'desktop'],
