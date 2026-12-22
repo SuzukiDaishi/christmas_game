@@ -29,6 +29,26 @@ function makePool(lowQuality) {
   };
 }
 
+test('dry reaches upload only the live particle prefix and omit waterfall mist', () => {
+  const scene = new Scene();
+  const spray = makeSpray(scene, false);
+  const p = { ...makePlayer(), speed: 6, s: FALL - 3 };
+  spray.update(1, .016, 720, p, [], false);
+  const mist = scene.children.filter(o => o.material.defines.MIST);
+  assert.ok(mist.length && mist.every(o => o.visible));
+  p.s = FALL + 70;
+  spray.update(2, .016, 720, p, [], false);
+  assert.ok(mist.every(o => !o.visible));
+  for (const o of scene.children.filter(o => !o.material.defines.MIST)) {
+    const { attributes, drawRange } = o.geometry;
+    assert.ok(drawRange.count > 0 && drawRange.count < attributes.position.count / 2);
+    assert.deepEqual(attributes.position.updateRanges, [{ start: 0, count: drawRange.count * 3 }]);
+  }
+  p.s = FALL;
+  spray.update(3, .016, 720, p, [], true);
+  assert.ok(mist.every(o => o.visible));
+});
+
 test('splash crowns and expanding ripples share a bounded clock and clear on a new race', () => {
   const sheets = createSheets(new Scene(), { value: 0 }, new Texture());
   const player = makePlayer();

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { batchProgress, bootProgress, prepareView } from '../src/loading.js';
+import { batchProgress, bootProgress, prepareView, waitForMedia } from '../src/loading.js';
 
 test('photo progress covers overlapping rows without going backwards and resets on the next visit', async () => {
   const values = [];
@@ -124,4 +124,24 @@ test('a missing GPU fence still allows the race to start', () => {
   for (let i = 0; i < 4; i++) assert.equal(step(), false);
   assert.equal(step(), true);
   assert.equal(log.at(-1), 100);
+});
+
+test('grid waits for photo uploads once, with a deadline for unavailable media', async () => {
+  const { gl } = grid();
+  let setups = 0, draws = 0, finish;
+  const photos = new Promise(resolve => { finish = resolve; });
+  const prep = prepareView({
+    stages: ['setup', 'draw', 'show'],
+    setup() { setups++; return photos; },
+    draw() { draws++; },
+    report() {},
+  });
+  for (let i = 0; i < 8; i++) assert.equal(prep.step(gl), false);
+  assert.equal(draws, 0);
+  prep.restore();
+  finish();
+  await photos;
+  prep.step(gl);
+  assert.deepEqual([setups, draws], [1, 1]);
+  await waitForMedia(new Promise(() => {}), 5);
 });

@@ -107,7 +107,14 @@ export function createFishModels(clock, { lite, lowQuality }) {
     });
   }
 
+  const lanes = new WeakMap();
   function makeOpponent(source, index) {
+    let pool = lanes.get(source);
+    if (!pool) lanes.set(source, pool = []);
+    if (pool[index]) {
+      pool[index].fish.visible = true;
+      return pool[index];
+    }
     // Only the body is shared with the CPU. Accessories belong to the player.
     const fish = source.clone(false);
     fish.add(source.children[0].clone());
@@ -120,14 +127,8 @@ export function createFishModels(clock, { lite, lowQuality }) {
         : mesh.material.clone();
     });
     bindSwimShader(fish, 0.24);
-    return { fish, phase };
-  }
-
-  function removeOpponent(scene, { fish }) {
-    scene.remove(fish);
-    fish.traverse((mesh) => {
-      if (mesh.isMesh) for (const material of [mesh.material].flat()) material.dispose();
-    });
+    pool[index] = { fish, phase };
+    return pool[index];
   }
 
   function updateFish({ fish, phase }, swimmer, dt, raceTime) {
@@ -135,5 +136,5 @@ export function createFishModels(clock, { lite, lowQuality }) {
     animateSwimmer(fish, spines.get(fish), swimmer, dt, raceTime, phase.value, fan);
   }
 
-  return { spines, loadFish, makeOpponent, removeOpponent, updateFish };
+  return { spines, loadFish, makeOpponent, updateFish };
 }

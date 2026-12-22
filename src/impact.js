@@ -4,7 +4,8 @@ import { waterLevel } from './route.js';
 // Split the actual swimmer at two irregular cross-sections. All pieces
 // sample the same cut function, so their edges fit together at impact.
 function tear(fish, section) {
-  const piece = fish.clone();
+  const piece = fish.clone(false);
+  piece.add(fish.children[0].clone());
   piece.visible = true;
   piece.position.set(0, 0, 0);
   piece.rotation.set(0, 0, 0);
@@ -13,6 +14,7 @@ function tear(fish, section) {
     const mat = mesh.material.clone();
     mesh.material = mat;
     mat.side = THREE.DoubleSide;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const box = mesh.geometry.boundingBox;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.section = { value: section };
@@ -37,55 +39,62 @@ function tear(fish, section) {
   return piece;
 }
 
-export function createImpacts(scene) {
-  const deaths = new Map();
+// One slot per swimmer. All copies of the same model and section share
+// their geometry, maps and cut material, even across retries.
+export function createImpacts(scene, models, count) {
   const droplet = new THREE.SphereGeometry(1, 5, 4);
   const red = new THREE.MeshStandardMaterial({ color: 0x920906, roughness: 0.28 });
   const matrix = new THREE.Object3D();
-  function burst(swimmer, fish) {
+  const pieces = models.map(model => [0, 1, 2].map(i => tear(model, i)));
+  const slots = Array.from({ length: count }, () => {
     const group = new THREE.Group();
-    group.position.set(swimmer.x, waterLevel(swimmer.s), -swimmer.s);
-    group.rotation.y = fish.rotation.y;
-    const chunks = [-1, 0, 1].map((index) => {
-      const part = tear(fish, index + 1);
+    group.visible = false;
+    const chunks = [-1, 0, 1].map(index => {
       const pivot = new THREE.Group();
-      part.position.z = -index * 0.405;
-      pivot.add(part);
+      for (const variant of pieces) {
+        const part = variant[index + 1].clone();
+        part.position.z = -index * 0.405;
+        pivot.add(part);
+      }
       group.add(pivot);
       return pivot;
     });
     const spray = new THREE.InstancedMesh(droplet, red, 96);
+    spray.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     spray.frustumCulled = false;
     group.add(spray);
     scene.add(group);
     return { group, chunks, spray };
-  }
-  function remove(effect) {
-    scene.remove(effect.group);
-    effect.spray.dispose();
-    for (const part of effect.chunks)
-      part.traverse((mesh) => {
-        if (mesh.isMesh) mesh.material.dispose();
-      });
-  }
+  });
   return {
     reset() {
-      deaths.forEach(remove);
-      deaths.clear();
+      for (const slot of slots) slot.group.visible = false;
     },
-    update(swimmer, fish, dt) {
+    prepare(fish, index) {
+      const slot = slots[index];
+      for (const pivot of slot.chunks)
+        for (const part of pivot.children) part.visible = part.name === fish.name;
+      // Keep the hat intact on the head piece. Capture the final head pose
+      // on impact, outside the body's cut shader.
+      slot.head = fish.getObjectByName('santa-hat')?.parent;
+      slot.hat?.removeFromParent();
+      slot.hat = slot.head?.clone();
+      if (slot.hat) slot.chunks[0].getObjectByName(fish.name).add(slot.hat);
+    },
+    update(swimmer, fish, dt, index) {
       fish.visible = !swimmer.dead;
       if (!swimmer.dead) return;
+      const effect = slots[index];
       if (swimmer.deathAge == null) {
         swimmer.deathAge = 0;
-        deaths.set(swimmer, burst(swimmer, fish));
+        effect.group.position.set(swimmer.x, waterLevel(swimmer.s), -swimmer.s);
+        effect.group.rotation.y = fish.rotation.y;
+        effect.group.visible = true;
+        if (effect.hat) effect.hat.matrix.copy(effect.head.matrix);
       }
       const t = (swimmer.deathAge += dt);
-      const effect = deaths.get(swimmer);
-      if (!effect) return;
       if (t > 2.35) {
-        remove(effect);
-        deaths.delete(swimmer);
+        effect.group.visible = false;
         return;
       }
       const side = Math.sign(Math.sin(swimmer.deathYaw)) || 1;
@@ -102,6 +111,8 @@ export function createImpacts(scene) {
         );
         part.rotation.set((i - 1.28) * flight * 5.6, flight * side * (i + 1.1), flight * 7.8);
       });
+      effect.spray.visible = t < 1.1;
+      if (!effect.spray.visible) return;
       for (let i = 0; i < effect.spray.count; i++) {
         const phi = i * 2.4,
           speed = 1.2 + (2.75 * ((i * 17) % 41)) / 41;
@@ -117,7 +128,6 @@ export function createImpacts(scene) {
         effect.spray.setMatrixAt(i, matrix.matrix);
       }
       effect.spray.instanceMatrix.needsUpdate = true;
-      effect.spray.visible = t < 1.1;
     },
   };
 }

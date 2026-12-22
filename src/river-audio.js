@@ -3,7 +3,7 @@ import { birdEffects, createCalls, playCall, playWingbeats } from './calls.js';
 import { MAX_PICKUPS, plateTime, revealDuration } from './collection.js';
 import { positionInRace } from './race.js';
 import { SpatialMixer } from './spatial-audio.js';
-import { CASCADES, FALLS, FALL_HALF_WIDTH, SECOND_FALL, THIRD_FALL, raceTimeScale, riverCenter, waterLevel } from './route.js';
+import { CASCADES, FALLS, FALL_HALF_WIDTH, THIRD_FALL, raceTimeScale, riverCenter, waterLevel } from './route.js';
 
 const effects = [
   'river-left', 'river-right', 'bubbles', 'wake', 'cascade',
@@ -63,13 +63,14 @@ export class RiverAudio {
     this.context = context;
     this.mixer = new SpatialMixer(context, destination);
     this.clips = clips ?? createCalls(context);
-    this.deferMusic = lite && !clips;
+    this.deferAlbum = lite && !clips;
     if (!clips) {
       const files = [['race', new URL('./lace-game-pulse-clean.mp3', import.meta.url)],
         ['death', new URL('./fathoms.mp3', import.meta.url)],
         ...effects.map(name => [name, new URL('sfx/' + name + '.wav', document.baseURI)])];
-      if (!lite) files.push(...finishFiles, ...Array.from({ length: MAX_PICKUPS }, (_, i) => albumFile(i + 1)));
-      this.ready = loadSounds(context, this.clips, files, lite ? 3 : files.length);
+      files.push(...finishFiles);
+      if (!lite) files.push(...Array.from({ length: MAX_PICKUPS }, (_, i) => albumFile(i + 1)));
+      this.ready = loadSounds(context, this.clips, files, lite ? 3 : 6);
     }
     this.loops = new Map();
     this.pending = [];
@@ -217,7 +218,7 @@ export class RiverAudio {
 
   // Use the award sequence to decode only the take the player earned.
   prepareAlbum(count) {
-    if (this.deferMusic && count && !this.clips['album' + count])
+    if (this.deferAlbum && count && !this.clips['album' + count])
       return loadSounds(this.context, this.clips, [albumFile(count)]);
   }
 
@@ -265,9 +266,6 @@ export class RiverAudio {
 
   update(race, camera, wet, ceremonyAge = 0, animationTime = this.context.currentTime) {
     if (this.paused) return;
-    if (this.deferMusic && race.player.s >= SECOND_FALL) {
-      this.finishReady ??= loadSounds(this.context, this.clips, finishFiles, 1);
-    }
     // Start the glide before adding the takeoff or landing splash.
     this.mixer.setTimeScale(raceTimeScale(race.player));
     this.water(race, camera, wet);

@@ -38,7 +38,7 @@
             <div class="load-track"><progress value="0" max="100" aria-label="ゲームの読み込み"></progress></div>
             <strong aria-hidden="true">0%</strong>
           </div>
-          <small>LOADING　／　サケの雑学</small><p id="trivia"></p>
+          <small><span data-stage>LOADING</span>　／　サケの雑学</small><p id="trivia"></p>
         </div>
         <nav id="home" aria-label="ホーム" hidden>
           <button class="cta" id="play">Play <span>↗</span></button>
@@ -175,7 +175,7 @@
       </div>
       <div class="keys glass pad-guide">左スティック 移動　RT / R2 加速　LT / L2 潜水　A / × ジャンプ</div>
       <div id="burst" hidden>BURST</div>
-      <div id="found" hidden role="status"></div>
+      <div id="found" class="pickup-name" hidden role="status"></div>
       <div id="dish-guide" hidden></div>
       <div class="touch" aria-label="タッチ操作">
         <div class="touch-steer">

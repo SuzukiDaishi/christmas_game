@@ -5,11 +5,12 @@ import { quality, lite, raceSaveState, display, rememberInterruption } from './a
 import { drawingRatio, frameBudget, mobileResolution } from './quality.js';
 import { holdDeathActions } from './controls.js';
 import { createRaceInput } from './race-input.js';
-import { afterPaint, displayProgress, prepareView } from './loading.js';
+import { afterPaint, displayProgress, prepareView, waitForMedia } from './loading.js';
 import { watchGraphics } from './graphics-recovery.js';
-import { warmPredators } from './warmup.js';
+import { warmCourse } from './warmup.js';
 import { advanceEagle } from './eagle.js';
-import { createRaceHud } from './race-hud.js';
+import { createFrameStats } from './frame-stats.js';
+import { createRaceHud, warmRaceHud } from './race-hud.js';
 import { createRaceCamera } from './race-camera.js';
 import { createBirdViews } from './eagle-view.js';
 import { RiverAudio } from './river-audio.js';
@@ -207,31 +208,6 @@ function addLights(scene, sunDirection) {
   };
 }
 
-// Opt-in on-device diagnostics. Use wall time before the simulation caps it.
-function createFrameStats(display) {
-  const output = document.createElement('div');
-  output.style.cssText = 'position:fixed;top:0;left:0;z-index:99;pointer-events:none;background:#001b;color:white;font:11px monospace';
-  document.body.append(output);
-  let elapsed = 0;
-  const samples = [];
-  return ms => {
-    if (!ms) {
-      if (output.textContent) output.textContent = '';
-      elapsed = samples.length = 0;
-      return;
-    }
-    samples.push(ms);
-    elapsed += ms;
-    if (elapsed < 1000) return;
-    const fps = Math.round(samples.length * 1000 / elapsed);
-    samples.sort((a, b) => a - b);
-    const p95 = Math.round(samples[Math.ceil(samples.length * 0.95) - 1]);
-    const worst = Math.round(samples.at(-1));
-    output.textContent = display() + ' ' + fps + ' fps / p95 ' + p95 + ' / max ' + worst + ' ms';
-    elapsed = samples.length = 0;
-  };
-}
-
 function createRenderer() {
   const renderer = new THREE.WebGLRenderer({
     canvas: ui.river,
@@ -248,7 +224,7 @@ function createRenderer() {
 }
 
 const fishNames = ['秋サケ', '銀毛のサケ', '切り身'];
-async function loadWorld(scene, renderer, progress) {
+async function loadWorld(scene, progress) {
   const { addScenery, addWater, sunDirection, assets } = lite
     ? await import('./mobile-world.js')
     : await import('./desktop-world.js');
@@ -259,6 +235,8 @@ async function loadWorld(scene, renderer, progress) {
   const predator = name => progress.model(name, notify =>
     new GLTFLoader().loadAsync(assets[name], notify));
   async function scenery() {
+    progress.stage('川と森を生成中');
+    await afterPaint();
     const world = await addScenery(scene, clock, lowQuality);
     const panorama = await world.panorama;
     progress.done('scenery');
@@ -269,21 +247,23 @@ async function loadWorld(scene, renderer, progress) {
     predator('bear'), predator('eagle'), predator('raven'),
   ]);
   const water = addWater(scene, clock, lowQuality, panorama);
-  const celebration = createCelebration(scene);
+  const celebration = createCelebration(scene, lite);
   const birds = createBirdViews(scene, eagle.scene, raven.scene);
   const { showBirds } = birds;
   const showBears = createBearView(scene, grizzly.scene, race.bears.length);
   progress.done('river');
-  await afterPaint();
-  if (!renderer.getContext().isContextLost()) warmPredators(renderer, scene, birds, water.spray);
-  const impacts = createImpacts(scene);
-  progress.done('graphics');
-  return { models: [autumn, silver, fillet], moveSun, skySubmerged, updateForest, updateRedd,
-    water, celebration, showBirds, showBears, impacts };
+  const models = [autumn, silver, fillet];
+  const impacts = createImpacts(scene, models, race.racers.length);
+  return { models, moveSun, skySubmerged, updateForest, updateRedd,
+    water, celebration, birds, showBirds, showBears, impacts };
 }
 
 export async function boot({ audio, goHome, controls, progress, fail }) {
   const scene = new THREE.Scene();
+  // The reflector renders this scene a second time with the very same poses.
+  // Update world matrices once, immediately before the main camera draw.
+  scene.matrixAutoUpdate = false;
+  scene.matrixWorldAutoUpdate = false;
   scene.fog = new THREE.FogExp2(dryFog, 0.0048);
   scene.background = lite ? scene.fog.color : dryFog;
   const camera = new THREE.PerspectiveCamera(56, 1, 0.036, lite ? 180 : 730);
@@ -327,8 +307,26 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
     renderer.getDrawingBufferSize(pixels);
   }
 
-  const world = await loadWorld(scene, renderer, progress);
-  await afterPaint();
+  let sound;
+  function prepareAudio() {
+    if (sound || !audio) return;
+    try {
+      sound = new RiverAudio(audio, undefined, undefined, { lite });
+      return sound.ready;
+    } catch (error) {
+      console.warn('音声を開始できませんでした', error);
+    }
+  }
+  const worldReady = loadWorld(scene, progress);
+  const audioReady = prepareAudio();
+  const world = await worldReady;
+  if (!renderer.getContext().isContextLost())
+    await warmCourse(renderer, scene, world, (fraction, label) => progress.graphics(fraction, label));
+  progress.graphics(.9, '音楽と効果音を準備中');
+  await waitForMedia(audioReady, 2000);
+  progress.done('graphics');
+  progress.stage('描画の最終確認');
+  await warmRaceHud(pickupFlare);
   if (renderer.getContext().isContextLost()) {
     rememberInterruption();
     byId('load-failed').querySelector('p').textContent =
@@ -340,12 +338,11 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
   const choices = world.models;
   const [autumn, silver, fillet] = choices;
   const models = { autumn, silver, fillet };
-  const { spines, makeOpponent, removeOpponent, updateFish } = fishModels;
+  const { spines, makeOpponent, updateFish } = fishModels;
   const picker = createSelection(renderer, models, spines, lite);
   let playerModel;
   let rivals = [];
   let submersion = 0;
-  let sound;
   let winners = [];
   let added = [];
   let dinner;
@@ -383,7 +380,7 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
   }
 
   function removeRivals() {
-    for (const rival of rivals) removeOpponent(scene, rival);
+    for (const rival of rivals) scene.remove(rival.fish);
     rivals = [];
   }
 
@@ -411,15 +408,8 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
 
   function setupRace() {
     clearDinner();
-    // Sound synthesis can take time too. Keep only AudioContext creation
-    // inside the user gesture so the loading layer can paint first.
-    if (!sound && audio) {
-      try {
-        sound = new RiverAudio(audio, undefined, undefined, { lite });
-      } catch (error) {
-        console.warn('音声を開始できませんでした', error);
-      }
-    }
+    // Some browsers only permit AudioContext creation at the start button.
+    const pendingAudio = prepareAudio();
     sound?.reset();
     ceremonyAge = 0;
     world.impacts.reset();
@@ -427,10 +417,12 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
     removeRivals();
     rivals = chooseOpponentModels(models, playerModel.fish).map(makeOpponent);
     scene.add(...rivals.map((rival) => rival.fish));
+    world.impacts.prepare(playerModel.fish, 0);
+    rivals.forEach((rival, i) => world.impacts.prepare(rival.fish, i + 1));
     submersion = 0;
     race = newRace();
     placeDishes(race, dishes, known);
-    world.celebration.reset(race.pickups, lite ? renderer : null, camera);
+    const photos = world.celebration.reset(race.pickups, renderer);
     input.resetRunUp();
     hud.reset();
     pickupFlare.hidden = true;
@@ -443,6 +435,7 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
     ui.mute.hidden = !sound;
     syncAudio();
     updateHud();
+    return Promise.all([waitForMedia(photos, 650), waitForMedia(pendingAudio, 2000)]);
   }
 
   function choose() {
@@ -517,8 +510,10 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
     recovery.hidden = !paused;
     syncAudio();
   }
+  let recoveryId = 0;
   watchGraphics(ui.river, {
     pause() {
+      recoveryId++;
       rememberInterruption();
       displayProgress(recovery, 0, '3D描画の復旧を待っています。復旧すると自動で再開します。');
       suspendGraphics(true);
@@ -531,13 +526,18 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
       preparing?.restore();
       reloadGame.hidden = true;
       // Keep the game paused until the restored drawing buffer is ready.
-      requestAnimationFrame(() => {
-        if (renderer.getContext().isContextLost()) return;
+      const id = recoveryId;
+      requestAnimationFrame(async () => {
+        if (id !== recoveryId || renderer.getContext().isContextLost()) return;
         try {
           resize();
+          await warmCourse(renderer, scene, world, (fraction, label) => {
+            if (id === recoveryId) displayProgress(recovery, 50 + Math.round(fraction * 49), label);
+          });
+          if (id !== recoveryId || renderer.getContext().isContextLost()) return;
           displayProgress(recovery, 100, '描画設定の復元が完了しました');
           requestAnimationFrame(() => {
-            if (!renderer.getContext().isContextLost()) suspendGraphics(false);
+            if (id === recoveryId && !renderer.getContext().isContextLost()) suspendGraphics(false);
           });
         } catch (error) {
           console.warn('3D描画を復旧できませんでした', error);
@@ -586,7 +586,7 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
       qualityLimit = sampleResolution(sampleMs, countdown);
     }
     if (qualityLimit !== previousLimit || screenRatio !== window.devicePixelRatio) resize();
-    stats?.(active ? frameMs : 0);
+    stats?.(active ? frameMs : 0, race, afterJump, underwaterView);
   }
 
   function drawSelection(elapsed) {
@@ -707,8 +707,8 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
     } else {
       updateFish(playerModel, player, elapsed, race.time);
       rivals.forEach((rival, i) => updateFish(rival, race.opponents[i], elapsed, race.time));
-      impacts.update(player, playerModel.fish, elapsed);
-      rivals.forEach((rival, i) => impacts.update(race.opponents[i], rival.fish, elapsed));
+      impacts.update(player, playerModel.fish, elapsed, 0);
+      rivals.forEach((rival, i) => impacts.update(race.opponents[i], rival.fish, elapsed, i + 1));
       const cut = player.attemptingFall || afterJump > 0;
       raceCamera.update(race, player.foodStop ? 0 : dt, {
         underwater: underwaterView, cinematic: cut, cutChanged: cut !== inCut, reducedMotion: reducedMotion.matches,
@@ -719,7 +719,8 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
       }
       hud.updateTags(race, camera, mode === 'playing' && !underwaterView, picker.wearingHat);
     }
-    pickupFlare.hidden = race.phase !== 'racing' || !(player.foodStop || player.foodBoost);
+    const hideFlare = race.phase !== 'racing' || !(player.foodStop || player.foodBoost);
+    if (pickupFlare.hidden !== hideFlare) pickupFlare.hidden = hideFlare;
     if (!pickupFlare.hidden) {
       const { tier } = race.bag.at(-1);
       drawPickup(pickupFlare, camera, player, tint[tier], tier, reducedMotion.matches, pixels);
@@ -739,6 +740,9 @@ export async function boot({ audio, goHome, controls, progress, fail }) {
     scene.fog.density = THREE.MathUtils.lerp(dryDensity, 0.135 - 0.036 * alpine, submersion);
     water.update(clock.value, elapsed, race, pixels, camera, submersion, cinematic);
     if (!lowQuality && moveSun(player.s)) renderer.shadowMap.needsUpdate = true;
+    // The world root is fixed at identity. Inactive impact rigs, unloaded
+    // reaches and offscreen animals will update when they become visible.
+    for (const child of scene.children) if (child.visible) child.updateMatrixWorld();
     renderer.render(scene, camera);
   }
 

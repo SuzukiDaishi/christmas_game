@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ribbon, seeded } from './geometry.js';
+import { freezeScenery, ribbon, seeded } from './geometry.js';
 import { FALLS, FALL_HALF_WIDTH, FALL_HEIGHT, REACHES, riverCenter, riverHalfWidth, waterLevel } from './route.js';
 
 const LIMIT = 128;
@@ -182,7 +182,11 @@ function spray(scene) {
     }
     geometry.setDrawRange(0, count);
     points.visible = count > 0;
-    if (count) positions.needsUpdate = true;
+    if (count) {
+      positions.clearUpdateRanges();
+      positions.addUpdateRange(0, count * 3);
+      positions.needsUpdate = true;
+    }
   }
   return { splash, update, points };
 }
@@ -219,6 +223,7 @@ export function addWater(scene, clock, lowQuality, panorama) {
     scene.add(mesh);
     strips.push({ mesh, start: lip, end: lip });
   }
+  for (const { mesh } of strips) freezeScenery(mesh);
   const particles = spray(scene);
   return {
     splash: particles.splash,

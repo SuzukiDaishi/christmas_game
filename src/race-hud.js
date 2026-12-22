@@ -6,10 +6,45 @@ import {
   canClearFall, takeoffZone, safeWater, nextFall, waterLevel,
 } from './route.js';
 import { dishGuide } from './collection.js';
+import { afterPaint } from './loading.js';
 import { tint } from './museum.js';
+
+export async function warmRaceHud(flare) {
+  // Prefer software raster for this short, size-capped 2D overlay. Compiling
+  // its gradient on the first pickup can stall the WebGL queue.
+  flare.getContext('2d', { willReadFrequently: true });
+  // Raster the clipped banner and rank glow during the last loading frame.
+  // Fully transparent content gets culled. Leave the live HUD untouched.
+  const sample = document.createElement('div');
+  sample.setAttribute('aria-hidden', 'true');
+  sample.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:.002;overflow:hidden';
+  const banner = document.createElement('div');
+  banner.className = 'pickup-name';
+  banner.style.willChange = 'transform,opacity';
+  banner.textContent = '料理';
+  const rank = document.createElement('div');
+  rank.className = 'placing rank-up';
+  rank.style.cssText = 'position:absolute;top:50%;left:50%';
+  rank.appendChild(document.createElement('b')).textContent = '1';
+  sample.append(banner, rank);
+  document.body.append(sample);
+  try {
+    for (const animation of rank.getAnimations({ subtree: true })) {
+      animation.currentTime = 125; // Peak of the ring and digit, before they fade.
+      animation.pause();
+    }
+    await afterPaint();
+  } finally {
+    sample.remove();
+  }
+}
 
 function setLabel(element, text) {
   if (element.textContent !== text) element.textContent = text;
+}
+
+function setHidden(element, hidden) {
+  if (element.hidden !== hidden) element.hidden = hidden;
 }
 
 function placeName(s, beforeBridge, reached) {
@@ -43,6 +78,7 @@ export function createRaceHud(ui, initialRace, { firstMetre, mobile, reducedMoti
     tick.style.left = courseProgress(lip) * 100 + '%';
     ui.markers.before(tick);
   }
+  const lastProgress = new Float64Array(initialRace.racers.length).fill(-1);
   const markers = initialRace.racers.map(() => ui.markers.appendChild(document.createElement('i')));
   const point = new THREE.Vector3();
 
@@ -87,7 +123,7 @@ export function createRaceHud(ui, initialRace, { firstMetre, mobile, reducedMoti
     const { player } = race;
     const guide = race.phase === 'racing' && dishGuide(race);
     const marker = ui['dish-guide'];
-    marker.hidden = !guide;
+    setHidden(marker, !guide);
     if (guide) {
       const arrow = guide.direction < 0 ? '↖' : guide.direction > 0 ? '↗' : '↑';
       const label = arrow + '　料理まで ' + guide.distance + ' m';
@@ -95,7 +131,7 @@ export function createRaceHud(ui, initialRace, { firstMetre, mobile, reducedMoti
       marker.style.color = tint[guide.tier];
     }
     const boosting = !player.foodStop && (player.burst > 0 || player.foodBoost > 0);
-    ui.burst.hidden = !boosting;
+    setHidden(ui.burst, !boosting);
     ui.game.classList.toggle('boosting', boosting);
     if (race.bag.length > lastBag) {
       lastBag = race.bag.length;
@@ -115,7 +151,7 @@ export function createRaceHud(ui, initialRace, { firstMetre, mobile, reducedMoti
   }
 
   function updateSignal(race) {
-    ui['grid-guide'].hidden = race.phase !== 'grid';
+    setHidden(ui['grid-guide'], race.phase !== 'grid');
     const signal =
       race.phase === 'countdown'
         ? String(Math.ceil(race.countdown))
@@ -168,7 +204,7 @@ export function createRaceHud(ui, initialRace, { firstMetre, mobile, reducedMoti
     ui.message.classList.toggle('ready', ready);
     ui.message.classList.toggle('danger', !!targeted || nearby || player.thrown || player.carried);
     ui.message.classList.toggle('bird-cue', cue);
-    ui.message.hidden = !text;
+    setHidden(ui.message, !text);
   }
 
   function update(race, state) {
@@ -190,10 +226,12 @@ export function createRaceHud(ui, initialRace, { firstMetre, mobile, reducedMoti
     updateSignal(race);
     race.racers.forEach((swimmer, i) => {
       const part = courseProgress(swimmer.s);
-      markers[i].hidden = swimmer.dead;
+      setHidden(markers[i], !!swimmer.dead);
+      if (lastProgress[i] === part) return;
+      lastProgress[i] = part;
       markers[i].style.left = part * 100 + '%';
     });
-    ui.progress.value = routeProgress;
+    if (ui.progress.value !== routeProgress) ui.progress.value = routeProgress;
     const toFall = lip - player.s;
     const zone = takeoffZone(lip);
     const safe = safeWater(player.s);
@@ -204,7 +242,7 @@ export function createRaceHud(ui, initialRace, { firstMetre, mobile, reducedMoti
 
   function updateTags(race, camera, visible, wearingHat) {
     const showing = visible && race.time < 1.5;
-    ui['swimmer-tags'].hidden = !showing;
+    setHidden(ui['swimmer-tags'], !showing);
     if (!showing) return;
     ui['swimmer-tags'].style.opacity = Math.min(1, (1.5 - race.time) * 2);
     camera.updateMatrixWorld();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bankRise, CASCADES, FINISH, riverCenter, riverHalfWidth, THIRD_FALL, waterLevel } from './route.js';
-import { batch, seeded } from './geometry.js';
+import { riverBatches, seeded } from './geometry.js';
 
 // One tuft, curved away from its crown. Vertex colour shades the enclosed roots.
 function tussock(random, count) {
@@ -91,9 +91,9 @@ export function addMeadow(parent, res, clock, low) {
       transformed.x += .067 * position.y * position.y * sin(2.1*time + root.x*.83 + root.z*.55);
     `);
   };
-  batch(meadow, tussock(random, low ? 8 : 14), grass, tufts, { receive: true });
-  batch(meadow, new THREE.CylinderGeometry(0.6, 1, 1, 3), new THREE.MeshLambertMaterial({ color: 0x99a558 }), stems);
-  batch(meadow, new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ emissive: 0x514426 }), blooms);
-  batch(meadow, res.rockShapes[1], res.moss, cobbles, { cast: true, receive: true });
+  riverBatches(meadow, tussock(random, low ? 8 : 14), grass, tufts, { receive: true });
+  riverBatches(meadow, new THREE.CylinderGeometry(0.6, 1, 1, 3), new THREE.MeshLambertMaterial({ color: 0x99a558 }), stems);
+  riverBatches(meadow, new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ emissive: 0x514426 }), blooms);
+  riverBatches(meadow, res.rockShapes[1], res.moss, cobbles, { cast: true, receive: true });
   return meadow;
 }

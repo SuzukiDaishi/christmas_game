@@ -16,7 +16,7 @@ import { addBridge } from './bridge.js';
 import grassPhoto from '../refs/town/05-chikabumi-bridge.jpg?url';
 import skyPhoto from '../refs/rural/06-ishikari-river-summer.jpg?url';
 import rockPhoto from '../refs/water/06-kamuikotan-wet-rock.jpg?url';
-import { batch, beam, canvasTexture, irregularGeometry, ribbon, seeded } from './geometry.js';
+import { batch, beam, canvasTexture, drawRiverRows, freezeScenery, indexRiverRows, irregularGeometry, ribbon, riverBatches, seeded } from './geometry.js';
 import {
   bankRise,
   barWidth,
@@ -271,6 +271,8 @@ function addBanks(scene, grass, gravel, bedMaterial, forestFloor) {
       bedMaterial,
     );
     bed.receiveShadow = true;
+    indexRiverRows(bed.geometry, 104, 42);
+    bed.onBeforeRender = drawRiverRows;
     scene.add(bed);
 
     for (const side of [-1, 1]) {
@@ -461,7 +463,7 @@ function addRocks(scene, stone, clock) {
     scene.add(ledge);
   }
   for (const [form, specs] of stones.entries()) {
-    batch(scene, irregularGeometry(1, form === 0 ? 1 : 2, 0.105 + 0.031 * form), stoneMaterial, specs, {
+    riverBatches(scene, irregularGeometry(1, form === 0 ? 1 : 2, 0.105 + 0.031 * form), stoneMaterial, specs, {
       receive: true,
     });
   }
@@ -697,7 +699,7 @@ function addVegetation(scene, woodland) {
       emissive: 0x101508,
       emissiveMap: map,
     });
-    batch(
+    riverBatches(
       scene,
       new THREE.PlaneGeometry(),
       mat,
@@ -721,8 +723,8 @@ function addVegetation(scene, woodland) {
   const bladeGeometry = new THREE.BufferGeometry();
   bladeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3));
   bladeGeometry.computeVertexNormals();
-  batch(scene, bladeGeometry, grassMaterial, reeds);
-  batch(
+  riverBatches(scene, bladeGeometry, grassMaterial, reeds);
+  riverBatches(
     scene,
     new THREE.BoxGeometry(1, 1, 1),
     branchMaterial,
@@ -768,6 +770,7 @@ function addSkyline(scene, skyline) {
 }
 
 export async function addScenery(scene, clock, lowQuality) {
+  const first = scene.children.length;
   const [{ grass, rock, sky, ridge, woodland, skyline, ranges, rice, harvest }, bed, forest, summit] =
     await Promise.all([
       loadPhotos(),
@@ -784,5 +787,6 @@ export async function addScenery(scene, clock, lowQuality) {
   addBridge(scene);
   addTown(scene);
   addVegetation(scene, woodland);
+  for (const object of scene.children.slice(first)) freezeScenery(object);
   return { skySubmerged, updateForest: forest.update, updateRedd: createRedd(scene, forest.stone, clock, lowQuality) };
 }

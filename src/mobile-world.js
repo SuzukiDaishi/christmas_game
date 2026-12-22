@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { batch, beam, irregularGeometry, ribbon, seeded } from './geometry.js';
+import { batch, beam, freezeScenery, irregularGeometry, ribbon, seeded } from './geometry.js';
 import {
   BRIDGE, BRIDGE_LENGTH, BRIDGE_SPAN, BRIDGE_WIDTH, FALL, FALLS, FALL_HEIGHT, FALL_HALF_WIDTH,
   REACHES, SECOND_FALL, THIRD_FALL, bankRise, nearestFall, riverbed, riverCenter, riverHalfWidth, waterLevel,
@@ -231,9 +231,8 @@ export function addScenery(scene, clock) {
           return { x: riverCenter(end) + dx, y, z: -end, color: new THREE.Color(0x736958) };
         }), earth));
       }
-      group.updateMatrixWorld(true);
-      group.matrixWorldAutoUpdate = false;
       scene.add(group);
+      freezeScenery(group);
       sections.push({ start, end, group });
     }
   }

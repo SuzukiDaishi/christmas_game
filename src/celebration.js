@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FINISH, riverCenter, waterLevel } from './route.js';
+import { MAX_PICKUPS } from './collection.js';
 import { drawDish, tint } from './museum.js';
 
 function texture(size, paint) {
@@ -19,7 +20,7 @@ function sprite(map, color, glow = false) {
   return new THREE.Sprite(material);
 }
 
-export function createCelebration(scene) {
+export function createCelebration(scene, lite) {
   const center = riverCenter(FINISH);
   const level = waterLevel(FINISH);
   const glow = texture(128, ctx => {
@@ -59,46 +60,56 @@ export function createCelebration(scene) {
   const loot = new THREE.Group();
   scene.add(loot);
   const hoop = new THREE.TorusGeometry(.82,.032,6,48);
+  const size = lite ? 192 : 384;
+  for (let i = 0; i < MAX_PICKUPS; i++) {
+    const group = new THREE.Group();
+    const aura = sprite(glow, 0xffffff, true);
+    aura.scale.setScalar(3.1);
+    const picture = sprite(texture(size, () => {}), 0xffffff);
+    picture.renderOrder = 6;
+    picture.scale.setScalar(1.46);
+    const beam = sprite(glow, 0xffffff, true);
+    const ring = new THREE.Mesh(hoop, new THREE.MeshBasicMaterial({ toneMapped: false }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = .15;
+    group.add(beam, ring, aura, picture);
+    loot.add(group);
+  }
+
   let generation = 0;
-  function reset(pickups, renderer, camera) {
+  function reset(pickups, renderer) {
     const current = ++generation;
-    loot.traverse(obj=>{
-      if (!obj.material) return;
-      if (obj.material.map !== glow) obj.material.map?.dispose();
-      obj.material.dispose();
-    });
-    loot.clear();
-    for (const item of pickups) {
-      const group = new THREE.Group();
-      group.position.set(item.x,waterLevel(item.s),-item.s);
+    for (const group of loot.children) group.visible = false;
+    return Promise.all(pickups.map(async (item, i) => {
+      const group = loot.children[i];
+      const [beam, ring, aura, picture] = group.children;
+      group.position.set(item.x, waterLevel(item.s), -item.s);
       const color = tint[item.dish.tier];
-      const aura = sprite(glow,color,true);
-      aura.scale.setScalar(3.1);
-      const photo = texture(renderer ? 192 : 384,(_,canvas,map)=>{
-        drawDish(canvas,item.dish).then(()=>{
-          if (generation !== current) return;
-          map.needsUpdate=true;
-          if (renderer && !renderer.getContext().isContextLost()) renderer.initTexture(map);
-        }).catch(console.error);
-      });
-      const picture = sprite(photo,0xffffff);
-      picture.renderOrder = 6;
-      picture.scale.setScalar(1.46);
-      const beam = sprite(glow,color,true);
-      const height = [1.9,3.4,6.8][item.dish.tier];
-      beam.scale.set(.65,height,1);
-      beam.position.y = height*.32;
-      const ring = new THREE.Mesh(hoop,
-        new THREE.MeshBasicMaterial({color,toneMapped:false}));
-      ring.rotation.x = Math.PI/2;
-      ring.position.y = .15;
-      group.add(beam,ring,aura,picture);
-      loot.add(group);
-    }
-    if (renderer && loot.children.length) {
-      renderer.initTexture(glow);
-      renderer.compile(loot.children[0], camera, scene);
-    }
+      for (const mesh of [beam, ring, aura]) mesh.material.color.set(color);
+      const height = [1.9, 3.4, 6.8][item.dish.tier];
+      beam.scale.set(.65, height, 1);
+      beam.position.y = height * .32;
+      const map = picture.material.map;
+      if (picture.userData.dish === item.dish.id) {
+        picture.visible = true;
+        return;
+      }
+      picture.visible = false;
+      // A slow photo from an earlier race must never overwrite this slot.
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      try {
+        await drawDish(canvas, item.dish);
+        if (generation !== current) return;
+        map.image = canvas;
+        map.needsUpdate = true;
+        if (!renderer.getContext().isContextLost()) renderer.initTexture(map);
+        picture.userData.dish = item.dish.id;
+        picture.visible = true;
+      } catch (error) {
+        console.warn('料理写真を読み込めませんでした', error);
+      }
+    }));
   }
 
   const podium = new THREE.Group();
@@ -134,6 +145,7 @@ export function createCelebration(scene) {
     loot.visible=!complete;
     loot.children.forEach((group,i)=>{
       const item=race.pickups[i];
+      if (!item) return;
       const distance=item.s-race.player.s;
       group.visible=!item.taken && distance>-2 && distance<48;
       if (!group.visible) return;

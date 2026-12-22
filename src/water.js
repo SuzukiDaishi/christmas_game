@@ -3,7 +3,7 @@ import { makeFoamMap, underwaterVolume } from './optics.js';
 import { createSheets, IMPACT_COUNT } from './splash.js';
 import { makeSpray } from './spray.js';
 import { Water } from 'three/addons/objects/Water.js';
-import { ribbon, seeded } from './geometry.js';
+import { drawRiverRows, indexRiverRows, ribbon, seeded } from './geometry.js';
 import {
   heading,
   waterLevel,
@@ -113,7 +113,8 @@ function waterMesh(start, end, tributary = false) {
   }
   geometry.setAttribute('bank', new THREE.Float32BufferAttribute(edges, 1));
   geometry.computeBoundingSphere();
-  return geometry;
+  // Include wave displacement, crest movement and splash ripples.
+  return indexRiverRows(geometry, tributary ? 13 : 133, 96, 2);
 }
 
 // Sample the water disturbed during the past 1.5 seconds. The marks drift
@@ -473,6 +474,7 @@ function makeSurface(scene, lowQuality, sheets, foamMap) {
   const fork = new THREE.Mesh(waterMesh(68, 184, true), material);
   mirror.position.y = fork.position.y = 0.004;
   const passive = [...upstream, fork];
+  for (const mesh of passive) mesh.onBeforeRender = drawRiverRows;
   for (const mesh of [mirror, ...passive]) {
     mesh.rotation.x = -Math.PI / 2;
     mesh.renderOrder = mesh === mirror ? 1 : 2;
@@ -498,6 +500,7 @@ function makeSurface(scene, lowQuality, sheets, foamMap) {
   }
   const reflect = mirror.onBeforeRender;
   mirror.onBeforeRender = function (...args) {
+    drawRiverRows.apply(this, args);
     args[0].copyFramebufferToTexture(material.uniforms.through.value);
     for (const mesh of passive) mesh.visible = false;
     try {
@@ -585,6 +588,7 @@ export function addWater(scene, clock, lowQuality) {
   for (const lip of FALLS) makeWaterfall(scene, clock, lip);
   const particles = makeSpray(scene, lowQuality);
   return {
+    reflectsScene: true,
     splash(x, y, s, scale, count) {
       particles.splash(x, y, s, scale, count);
       sheets.splash(x, y, s, scale);

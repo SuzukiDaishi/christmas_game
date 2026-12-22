@@ -11,7 +11,7 @@ export function createBirdViews(scene, eagle, raven) {
     raptor.show(crows ? null : flight, time);
     for (const crow of flock) crow.show(crows ? flight : null, time);
   }
-  return { showBirds, eagle: raptor.bird, hawkMaterial: raptor.plumage };
+  return { showBirds, eagle: raptor.bird, eagleMaterial: raptor.bird.material, hawkMaterial: raptor.plumage };
 }
 
 function prepareFeathers(geometry, raven) {

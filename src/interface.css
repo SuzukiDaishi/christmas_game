@@ -283,18 +283,18 @@ button:focus-visible, summary:focus-visible { outline:3px solid #fff0c4; outline
 }
 .pad-guide,.with-pad .desktop-guide,.with-pad .keys:not(.pad-guide) {display:none;}
 .with-pad .pad-guide {display:block;}
-#burst,#found,#dish-guide {position:absolute;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;text-shadow:0 2px 10px #031e25;}
+#burst,.pickup-name,#dish-guide {position:absolute;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;text-shadow:0 2px 10px #031e25;}
 #dish-guide {top:max(19%,9rem);font-size:.8rem;padding:.35em .85em;border-radius:2em;background:#062129cc;font-weight:650;}
 #burst {bottom:22%;font:900 italic 1.75rem/1 Arial,sans-serif;letter-spacing:.16em;color:#fff4c2;animation:arrive .18s;}
 #pickup-flare {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
 #game:not([data-mode=playing]) #pickup-flare {display:none;}
-#found {
+.pickup-name {
   top:23%;display:flex;align-items:center;gap:.6em;padding:.42em 1em;max-width:90%;white-space:normal;width:max-content;
   font-weight:800;font-size:clamp(.94rem,2.35vmin,1.25rem);letter-spacing:.04em;
   border-block:2px solid currentColor;background:linear-gradient(105deg,#073744ee,#04222ff5 48%,#073744ee);
   box-shadow:0 .3em 1em #001a2580;clip-path:polygon(.65em 0,100% 0,calc(100% - .65em) 100%,0 100%);
 }
-#found::before,#found::after {content:"";width:.86em;height:1.2em;flex:none;background:currentColor;clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%);}
+.pickup-name::before,.pickup-name::after {content:"";width:.86em;height:1.2em;flex:none;background:currentColor;clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%);}
 #pickup-flare:not([hidden]) ~ .play-hud #burst {text-shadow:0 2px 3px #041a25,0 0 .5em #00b7e5,0 0 1em #042334;}
 .boosting .screen-shade {box-shadow:inset 0 0 70px #8bfafa36;}
 #collected {font-size:.75rem;color:#ffe2ab;white-space:nowrap;}

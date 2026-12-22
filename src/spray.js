@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { seeded } from './geometry.js';
 import { CASCADES, FALL_HALF_WIDTH, SUBMERGED, heading, nearestFall, riverCenter, waterLevel } from './route.js';
 
+function write3(array, index, x, y, z) {
+  const offset = 3 * index;
+  array[offset] = x;
+  array[offset + 1] = y;
+  array[offset + 2] = z;
+}
+
 function makeParticles(scene, count, kind) {
   const geometry = new THREE.BufferGeometry();
   const positions = new Float32Array(count * 3);
@@ -82,6 +89,7 @@ function makeParticles(scene, count, kind) {
   points.frustumCulled = false;
   points.renderOrder = kind === 'mist' ? 5 : kind === 'bubble' ? 0 : 6;
   scene.add(points);
+  const attributes = Object.values(geometry.attributes);
   return {
     pixels,
     positions,
@@ -89,8 +97,17 @@ function makeParticles(scene, count, kind) {
     sizes,
     motion,
     points,
-    update() {
-      for (const attr of Object.values(geometry.attributes)) attr.needsUpdate = true;
+    update(active = count) {
+      if (active < geometry.drawRange.count) opacities.fill(0, active, geometry.drawRange.count);
+      points.visible = active > 0;
+      geometry.setDrawRange(0, active);
+      if (!active) return;
+      for (const attr of attributes) {
+        if (attr.array === motion && kind !== 'drop') continue;
+        attr.clearUpdateRanges();
+        if (active < count) attr.addUpdateRange(0, active * attr.itemSize);
+        attr.needsUpdate = true;
+      }
     },
   };
 }
@@ -152,47 +169,38 @@ function makeBubbles(scene, lowQuality) {
             t = (jet.phase + time * jet.speed) % 1;
           const drop = Math.sin(Math.PI * Math.pow(t, 0.73));
           const x = jet.x + 0.2 * Math.sin(i + t * 5);
-          plumes.positions.set(
-            [center + x, waterLevel(lip - 1) - 0.11 - drop * jet.depth, -lip + 1.12 + 1.8 * t],
-            i * 3,
-          );
+          write3(plumes.positions, i, center + x, waterLevel(lip - 1) - 0.11 - drop * jet.depth, -lip + 1.12 + 1.8 * t);
           plumes.sizes[i] = jet.size * (0.68 + t * 0.91);
           plumes.opacities[i] = near * 0.245 * Math.sin(Math.PI * t) ** 0.68;
         }
         plumes.update();
       }
-      for (let i = 0; i < count; i++) {
-        const b = pool[i],
+      // Pack only live particles, retaining their original blending order.
+      let active = 0;
+      for (let j = 0; j < count; j++) {
+        const b = pool[j],
           t = (b.age += dt);
-        cloud.opacities[i] = 0;
         if (t >= 2.4) continue;
         const d = b.depth + b.push * (1 - Math.exp(-t * 6)) - t * b.rise;
         if (d <= 0) continue;
         const phase = 7.3 * t + b.phase,
           z = b.z + t * b.vz + 0.041 * Math.cos(phase);
-        cloud.positions.set([b.x + b.vx * t + 0.044 * Math.sin(phase), waterLevel(-z) - d, z], i * 3);
+        const i = active++;
+        write3(cloud.positions, i, b.x + b.vx * t + 0.044 * Math.sin(phase), waterLevel(-z) - d, z);
         cloud.sizes[i] = b.size * (1 + t * 0.19);
         cloud.opacities[i] = Math.min(d * 22, 1) * 0.66 * (1 - THREE.MathUtils.smoothstep(t, 1.23, 2.4));
       }
-      for (let j = 0; j < falls; j++) {
+      for (let j = 0; near > 0 && j < falls; j++) {
         const b = curtain[j],
-          i = j + count;
-        cloud.opacities[i] = 0;
-        if (near <= 0) continue;
+          i = active++;
         const t = (time / b.life + b.phase) % 1;
         const d = b.depth * Math.sin(Math.PI * Math.pow(t, 0.65));
-        cloud.positions.set(
-          [
-            center + b.x + 0.18 * Math.sin(j + t * 9),
-            waterLevel(lip - 1) - d,
-            -lip + 0.86 + b.spread + t * 2.65,
-          ],
-          i * 3,
-        );
+        write3(cloud.positions, i, center + b.x + 0.18 * Math.sin(j + t * 9),
+          waterLevel(lip - 1) - d, -lip + 0.86 + b.spread + t * 2.65);
         cloud.sizes[i] = b.size;
         cloud.opacities[i] = near * 0.77 * Math.min(1, d * 12);
       }
-      cloud.update();
+      cloud.update(active);
     },
   };
 }
@@ -225,6 +233,11 @@ export function makeSpray(scene, lowQuality) {
   }));
   const bursts = Array.from({ length: burstCount }, () => ({ life: 0, age: 0 }));
   let next = 0;
+  function nextBurst() {
+    const item = bursts[next];
+    next = (next + 1) % burstCount;
+    return item;
+  }
 
   function splash(x, y, s, scale = 1, count = 95) {
     count = Math.round(count * (lowQuality ? 1.1 : 2.15));
@@ -238,18 +251,16 @@ export function makeSpray(scene, lowQuality) {
         );
       const theta = rng() * Math.PI * 2;
       const speed = (0.35 + rng() * 1.7) * scale;
-      Object.assign(bursts[next], {
-        x: x + (rng() - 0.5) * 0.29,
-        y,
-        z: -s + (rng() - 0.5) * 0.68,
-        vx: Math.cos(theta) * speed,
-        vz: Math.sin(theta) * speed + 0.54,
-        vy: (0.75 + rng() ** 1.23 * 2.83) * scale,
-        age: 0,
-        life: 0.45 + rng() * 0.54,
-        size: 0.0045 + rng() ** 2.5 * 0.027,
-      });
-      next = (next + 1) % burstCount;
+      const item = nextBurst();
+      item.x = x + (rng() - 0.5) * 0.29;
+      item.y = y;
+      item.z = -s + (rng() - 0.5) * 0.68;
+      item.vx = Math.cos(theta) * speed;
+      item.vz = Math.sin(theta) * speed + 0.54;
+      item.vy = (0.75 + rng() ** 1.23 * 2.83) * scale;
+      item.age = 0;
+      item.life = 0.45 + rng() * 0.54;
+      item.size = 0.0045 + rng() ** 2.5 * 0.027;
     }
   }
   const emission = new WeakMap();
@@ -300,18 +311,16 @@ export function makeSpray(scene, lowQuality) {
         const y = tip?.y ?? (player.y - Math.sin(pitch) * aft);
         const z = tip?.z ?? (-player.s + Math.cos(pitch) * aft);
         const carry = 0.45 + 0.47 * rng();
-        Object.assign(bursts[next], {
-          x: x - (vel?.x ?? 0) * lag + (rng() - 0.5) * 0.048,
-          y: Math.max(waterLevel(-z), y - (vel?.y ?? 0) * lag + (rng() - 0.5) * 0.06),
-          z: z - (vel?.z ?? 0) * lag + (rng() - 0.5) * 0.076,
-          age: lag - dt,
-          life: 0.37 + rng() * 0.5,
-          vx: (vel?.x ?? player.vx) * carry + (rng() - 0.5) * 1.28,
-          vy: (vel?.y ?? player.vy) * carry + (rng() - 0.5) * 1.7,
-          vz: (vel?.z ?? -player.speed) * carry + rng() * 0.91,
-          size: hero ? 0.006 + rng() ** 2.1 * 0.022 : 0.004 + rng() ** 2 * 0.018,
-        });
-        next = (next + 1) % burstCount;
+        const item = nextBurst();
+        item.x = x - (vel?.x ?? 0) * lag + (rng() - 0.5) * 0.048;
+        item.y = Math.max(waterLevel(-z), y - (vel?.y ?? 0) * lag + (rng() - 0.5) * 0.06);
+        item.z = z - (vel?.z ?? 0) * lag + (rng() - 0.5) * 0.076;
+        item.age = lag - dt;
+        item.life = 0.37 + rng() * 0.5;
+        item.vx = (vel?.x ?? player.vx) * carry + (rng() - 0.5) * 1.28;
+        item.vy = (vel?.y ?? player.vy) * carry + (rng() - 0.5) * 1.7;
+        item.vz = (vel?.z ?? -player.speed) * carry + rng() * 0.91;
+        item.size = hero ? 0.006 + rng() ** 2.1 * 0.022 : 0.004 + rng() ** 2 * 0.018;
       }
       return fraction;
     }
@@ -338,18 +347,16 @@ export function makeSpray(scene, lowQuality) {
         );
       }
       const out = tip ? spread * 0.5 + lateral * 0.43 : spread;
-      Object.assign(bursts[next], {
-        x: tip?.x ?? player.x + cos * d - sin * aft,
-        z: tip?.z ?? -player.s + sin * d + cos * aft,
-        y: waterLevel(player.s) + 0.026,
-        age: -rng() * dt,
-        life: 0.22 + rng() * 0.39,
-        vx: cos * out + sin * player.speed * 0.42,
-        vz: sin * out - cos * player.speed * 0.42,
-        vy: (0.53 + rng() ** 1.84 * 2.23) * (0.26 + 0.74 * power) * jet,
-        size: 0.0024 + rng() ** 3.8 * 0.013,
-      });
-      next = (next + 1) % burstCount;
+      const item = nextBurst();
+      item.x = tip?.x ?? player.x + cos * d - sin * aft;
+      item.z = tip?.z ?? -player.s + sin * d + cos * aft;
+      item.y = waterLevel(player.s) + 0.026;
+      item.age = -rng() * dt;
+      item.life = 0.22 + rng() * 0.39;
+      item.vx = cos * out + sin * player.speed * 0.42;
+      item.vz = sin * out - cos * player.speed * 0.42;
+      item.vy = (0.53 + rng() ** 1.84 * 2.23) * (0.26 + 0.74 * power) * jet;
+      item.size = 0.0024 + rng() ** 3.8 * 0.013;
     }
     return fraction;
   }
@@ -379,47 +386,40 @@ export function makeSpray(scene, lowQuality) {
     droplets.pixels.value = mists.pixels.value = height * 0.93;
     const near = 1 - THREE.MathUtils.smoothstep(distance, 42, 63);
     bubbles.update(time, dt, height, lip, center, near, submerged);
-    for (const [i, item] of drops.entries()) {
+    let active = 0;
+    for (let i = 0; near > 0 && i < sprayCount; i++) {
+      const item = drops[i];
       const t = (time / item.life + item.phase) % 1;
-      droplets.positions.set(
-        [
-          center + item.x + t * item.drift,
-          base + 0.019 + 4 * item.height * t * (1 - t),
-          -lip + item.z + t * (1.1 + item.height * 0.8),
-        ],
-        i * 3,
-      );
-      droplets.motion.set([item.drift, (4 * item.height * (1 - 2 * t)) / item.life, 1.1], i * 3);
+      write3(droplets.positions, i, center + item.x + t * item.drift,
+        base + 0.019 + 4 * item.height * t * (1 - t), -lip + item.z + t * (1.1 + item.height * 0.8));
+      write3(droplets.motion, i, item.drift, (4 * item.height * (1 - 2 * t)) / item.life, 1.1);
       droplets.sizes[i] = item.size;
       droplets.opacities[i] = Math.sin(t * Math.PI) * 0.8 * near;
+      active++;
     }
-    for (const [i, item] of steam.entries()) {
+    for (let i = 0; near > 0 && i < mistCount; i++) {
+      const item = steam[i];
       const t = (time / item.life + item.phase) % 1;
-      mists.positions.set(
-        [center + item.x + t * item.drift, base + 0.05 + t * item.height, -lip + item.z + t * 2.6],
-        i * 3,
-      );
+      write3(mists.positions, i, center + item.x + t * item.drift, base + 0.05 + t * item.height, -lip + item.z + t * 2.6);
       mists.sizes[i] = item.size * (1 + t * 0.5);
       mists.opacities[i] = Math.sin(t * Math.PI) * 0.215 * near;
     }
-    for (const [index, item] of bursts.entries()) {
-      const i = sprayCount + index;
+    for (let index = 0; index < burstCount; index++) {
+      const item = bursts[index];
       item.age += dt;
-      if (item.age >= item.life) {
-        droplets.opacities[i] = 0;
-        continue;
-      }
+      if (item.age >= item.life) continue;
       const t = item.age;
-      droplets.motion.set([item.vx, item.vy - 9.81 * t, item.vz], i * 3);
       const y = item.y + item.vy * t - 4.905 * t * t;
       const z = item.z + item.vz * t;
-      droplets.positions.set([item.x + item.vx * t, y, z], i * 3);
+      if (y < waterLevel(-z) - 0.015) continue;
+      const i = active++;
+      write3(droplets.motion, i, item.vx, item.vy - 9.81 * t, item.vz);
+      write3(droplets.positions, i, item.x + item.vx * t, y, z);
       droplets.sizes[i] = item.size;
-      droplets.opacities[i] =
-        (1 - THREE.MathUtils.smoothstep(t / item.life, 0.55, 1)) * (y >= waterLevel(-z) - 0.015 ? 0.89 : 0);
+      droplets.opacities[i] = (1 - THREE.MathUtils.smoothstep(t / item.life, 0.55, 1)) * 0.89;
     }
-    droplets.update();
-    mists.update();
+    droplets.update(active);
+    mists.update(near > 0 ? mistCount : 0);
   }
   return { splash, update };
 }

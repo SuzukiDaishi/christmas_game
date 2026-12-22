@@ -115,7 +115,7 @@ test('dinner schedules each plate once, bypasses river filtering and stops on sk
   assert.equal(audio.feast.source.offset,2);
 });
 
-test('mobile defers ending music and decodes only the earned album cue', async t => {
+test('mobile preloads ending music and decodes only the earned album cue', async t => {
   const requests = [];
   const context = fakeContext();
   context.decodeAudioData = async () => ({ duration: 10 });
@@ -141,16 +141,15 @@ test('mobile defers ending music and decodes only the earned album cue', async t
     const wav = readFileSync(new URL(`../public/sfx/${name}.wav`, import.meta.url));
     assert.equal(wav.readUInt16LE(22), 1, name);
   }
-  assert.ok(!requests.some(file => /headwaters|riverlight|undertow|keepsakes/.test(file)));
+  for (const file of ['headwaters.wav', 'riverlight.wav', 'undertow.wav']) assert.ok(requests.includes(file));
+  assert.ok(!requests.some(file => file.includes('keepsakes')));
   const beforeFinish = requests.length;
   const race = createRace();
   const camera = new PerspectiveCamera();
   audio.update(race, camera, 0);
-  assert.equal(audio.finishReady, undefined);
   race.player.s = 850;
   audio.update(race, camera, 0);
-  await audio.finishReady;
-  assert.deepEqual(requests.slice(beforeFinish), ['headwaters.wav', 'riverlight.wav', 'undertow.wav']);
+  assert.equal(requests.length, beforeFinish);
   const beforeAlbum = requests.length;
   await audio.prepareAlbum(2);
   await audio.prepareAlbum(2);

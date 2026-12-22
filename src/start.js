@@ -47,7 +47,7 @@ async function enter() {
   if (mode() !== 'title') return;
   unlockAudio();
   navigate('loading');
-  const progress = bootProgress(percent => displayProgress(el('loading'), percent));
+  const progress = bootProgress((percent, stage) => displayProgress(el('loading'), percent, stage));
   let i = Math.floor(Math.random()*trivia.length);
   el('trivia').textContent = trivia[i];
   const interval = setInterval(()=>{ el('trivia').textContent = trivia[++i % trivia.length]; }, 4250);
