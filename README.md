@@ -1,5 +1,11 @@
 # 石狩川
 
+<video controls playsinline preload="none" width="100%" poster="media/trailer.webp" src="media/trailer.mp4" aria-label="石狩川 リリーストレーラー">
+  <a href="https://suzukidaishi.github.io/christmas_game/trailer.mp4"><img src="media/trailer.webp" width="100%" alt="石狩川のリリーストレーラーを見る（60秒）"></a>
+</video>
+
+[▶ リリーストレーラーを見る（60秒）](https://suzukidaishi.github.io/christmas_game/trailer.mp4)
+
 北海道の石狩川を舞台に、5体のサケが源流を目指す Three.js のレースゲームです。旭橋の下をくぐり、3つの滝を越えて、源流で産卵するとゴールです。
 
 ## 開発

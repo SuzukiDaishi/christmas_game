@@ -10,3 +10,6 @@ await build({
 // Previous workers serve their cached index even for versioned query strings.
 // A separate entry reaches the current release while those tabs are still open.
 await copyFile('docs/index.html', 'docs/play.html');
+
+// Publish the README video without adding it to the game's offline cache.
+await copyFile('media/trailer.mp4', 'docs/trailer.mp4');
