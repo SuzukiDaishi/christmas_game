@@ -1,8 +1,6 @@
 # 石狩川
 
-<video controls playsinline preload="none" width="100%" poster="media/trailer.webp" src="media/trailer.mp4" aria-label="石狩川 リリーストレーラー">
-  <a href="https://suzukidaishi.github.io/christmas_game/trailer.mp4"><img src="media/trailer.webp" width="100%" alt="石狩川のリリーストレーラーを見る（60秒）"></a>
-</video>
+[![石狩川のリリーストレーラーを見る（60秒）](media/trailer.webp)](https://suzukidaishi.github.io/christmas_game/trailer.mp4)
 
 [▶ リリーストレーラーを見る（60秒）](https://suzukidaishi.github.io/christmas_game/trailer.mp4)
 
